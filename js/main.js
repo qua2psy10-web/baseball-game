@@ -2,6 +2,7 @@
 const ScreenManager = {
     currentScreen: 'title',
     selectedTeam: null,
+    mode: 'season',
 
     // 初期化
     init() {
@@ -37,6 +38,7 @@ const ScreenManager = {
             case 'season':
             case 'practice':
             case 'homerun':
+                this.mode = action;
                 this.showTeamSelect();
                 break;
             case 'settings':
@@ -53,7 +55,7 @@ const ScreenManager = {
                 // 同じ組み合わせでもう一度
                 if (this.selectedTeam && Game.cpuTeam) {
                     this.showScreen('screen-game');
-                    Game.startGame(this.selectedTeam, Game.cpuTeam);
+                    Game.startGame(this.selectedTeam, Game.cpuTeam, this.mode);
                 } else {
                     this.showScreen('screen-title');
                 }
@@ -126,7 +128,7 @@ const ScreenManager = {
 
         // 先に試合画面を表示してから開始する（非表示のままだとキャンバスの大きさが0になる）
         this.showScreen('screen-game');
-        Game.startGame(this.selectedTeam, cpuTeam);
+        Game.startGame(this.selectedTeam, cpuTeam, this.mode);
     }
 };
 
