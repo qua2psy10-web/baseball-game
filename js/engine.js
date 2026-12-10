@@ -5,29 +5,34 @@ const GameEngine = {
     width: 0,
     height: 0,
     animationId: null,
+    fieldTop: 0,
+    fieldH: 0,
     lastTime: 0,
     deltaTime: 0,
 
     // 野手の配置（正規化座標 0-1）
     fieldPositions: {
-        'P': { x: 0.5, y: 0.42 },
-        'C': { x: 0.5, y: 0.88 },
-        '1B': { x: 0.72, y: 0.55 },
-        '2B': { x: 0.62, y: 0.38 },
-        '3B': { x: 0.28, y: 0.55 },
-        'SS': { x: 0.38, y: 0.38 },
-        'LF': { x: 0.12, y: 0.32 },
-        'CF': { x: 0.5, y: 0.22 },
-        'RF': { x: 0.88, y: 0.32 }
+        'P': { x: 0.5, y: 0.45 },
+        'C': { x: 0.5, y: 0.83 },
+        '1B': { x: 0.72, y: 0.46 },
+        '2B': { x: 0.62, y: 0.33 },
+        '3B': { x: 0.28, y: 0.46 },
+        'SS': { x: 0.38, y: 0.33 },
+        'LF': { x: 0.15, y: 0.2 },
+        'CF': { x: 0.5, y: 0.12 },
+        'RF': { x: 0.85, y: 0.2 }
     },
 
-    // 塁の位置
+    // 塁の位置（内野の土のひし形と合わせる）
     basePositions: {
-        first: { x: 0.75, y: 0.55 },
-        second: { x: 0.5, y: 0.25 },
-        third: { x: 0.25, y: 0.55 },
-        home: { x: 0.5, y: 0.85 }
+        first: { x: 0.75, y: 0.5 },
+        second: { x: 0.5, y: 0.22 },
+        third: { x: 0.25, y: 0.5 },
+        home: { x: 0.5, y: 0.78 },
+        mound: { x: 0.5, y: 0.45 }
     },
+
+    initialized: false,
 
     // 球の状態
     ball: {
@@ -56,10 +61,13 @@ const GameEngine = {
 
     // 初期化
     init() {
+        // 2回目以降の試合でリスナーが重複登録されないようにする
+        if (this.initialized) return;
         this.canvas = document.getElementById('game-canvas');
         if (!this.canvas) return;
 
         this.ctx = this.canvas.getContext('2d');
+        this.initialized = true;
         this.resize();
 
         window.addEventListener('resize', () => this.resize());
@@ -71,14 +79,17 @@ const GameEngine = {
         if (!container) return;
 
         const rect = container.getBoundingClientRect();
+        // 画面が非表示（display:none）だと大きさが0になる。その場合は何もしない
+        if (rect.width === 0 || rect.height === 0) return;
         const dpr = window.devicePixelRatio || 1;
 
-        this.canvas.width = rect.width * dpr;
-        this.canvas.height = rect.height * dpr;
+        this.canvas.width = Math.round(rect.width * dpr);
+        this.canvas.height = Math.round(rect.height * dpr);
         this.canvas.style.width = rect.width + 'px';
         this.canvas.style.height = rect.height + 'px';
 
-        this.ctx.scale(dpr, dpr);
+        // scale は累積するので setTransform で毎回リセットする
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
         this.width = rect.width;
         this.height = rect.height;
@@ -88,6 +99,11 @@ const GameEngine = {
     initPlayers(playerTeam, cpuTeam) {
         this.players = {};
         this.runners = {};
+
+        this.playerTeam = playerTeam;
+        this.cpuTeam = cpuTeam;
+        this.ball.visible = false;
+        this.ball.trail = [];
 
         // 守備側の選手（CPU）
         const positions = ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
@@ -100,16 +116,16 @@ const GameEngine = {
                 targetY: p.y,
                 team: 'away',
                 color: cpuTeam ? cpuTeam.color : '#003087',
-                speed: 0.15
+                speed: 0.35
             };
         });
 
         // 打者
         this.players['BATTER'] = {
-            x: 0.25,
-            y: 0.85,
-            targetX: 0.25,
-            targetY: 0.85,
+            x: 0.46,
+            y: 0.79,
+            targetX: 0.46,
+            targetY: 0.79,
             team: 'home',
             color: playerTeam ? playerTeam.color : '#fd5a1d',
             speed: 0.2
@@ -147,10 +163,53 @@ const GameEngine = {
         this.runners[base].targetY = target.y;
     },
 
-    // ゲーム開始
+    // 守備位置を初期位置に戻す
+    resetFielders() {
+        for (const pos in this.fieldPositions) {
+            if (!this.players[pos]) continue;
+            this.players[pos].targetX = this.fieldPositions[pos].x;
+            this.players[pos].targetY = this.fieldPositions[pos].y;
+        }
+    },
+
+    // ゲーム側の走者情報を画面の走者に反映する
+    syncRunners(runners, battingTeam) {
+        const color = battingTeam ? battingTeam.color : '#fd5a1d';
+        ['first', 'second', 'third'].forEach(base => {
+            if (runners[base]) {
+                if (!this.runners[base]) {
+                    // 前の塁から走ってくるように見せる
+                    const from = { first: 'home', second: 'first', third: 'second' }[base];
+                    this.runners[base] = {
+                        x: this.basePositions[from].x,
+                        y: this.basePositions[from].y,
+                        speed: 0.4
+                    };
+                }
+                this.runners[base].targetX = this.basePositions[base].x;
+                this.runners[base].targetY = this.basePositions[base].y;
+                this.runners[base].color = color;
+            } else {
+                delete this.runners[base];
+            }
+        });
+        // 打席の打者も攻撃側の色にする
+        if (this.players['BATTER']) this.players['BATTER'].color = color;
+        // 守備側の色
+        const fieldColor = battingTeam === this.cpuTeam
+            ? (this.playerTeam ? this.playerTeam.color : '#fd5a1d')
+            : (this.cpuTeam ? this.cpuTeam.color : '#003087');
+        for (const pos in this.fieldPositions) {
+            if (this.players[pos]) this.players[pos].color = fieldColor;
+        }
+    },
+
+    // ゲーム開始（ループが二重に動かないよう先に止める）
     start() {
+        this.stop();
+        this.resize();
         this.lastTime = performance.now();
-        this.gameLoop(this.lastTime);
+        this.animationId = requestAnimationFrame((t) => this.gameLoop(t));
     },
 
     // ゲーム停止
@@ -163,7 +222,8 @@ const GameEngine = {
 
     // ゲームループ
     gameLoop(currentTime) {
-        this.deltaTime = currentTime - this.lastTime;
+        // タブ切り替え後などで大きく時間が飛んだときの暴走を防ぐ
+        this.deltaTime = Math.min(50, Math.max(0, currentTime - this.lastTime));
         this.lastTime = currentTime;
 
         this.update(this.deltaTime);
@@ -218,17 +278,40 @@ const GameEngine = {
     updateBall(deltaTime) {
         if (!this.ball.visible) return;
 
+        // 投球中は直線補間で確実にホームへ届ける
+        if (this.ball.pitch) {
+            const pt = this.ball.pitch;
+            const t = (performance.now() - pt.start) / pt.duration;
+            this.ball.x = pt.from.x + (pt.to.x - pt.from.x) * t;
+            this.ball.y = pt.from.y + (pt.to.y - pt.from.y) * t;
+            this.ball.z = 0;
+            if (t > 1.4) {
+                this.ball.pitch = null;
+                this.ball.visible = false;
+            }
+            this.ball.trail.push({ x: this.ball.x, y: this.ball.y, z: this.ball.z });
+            if (this.ball.trail.length > 8) this.ball.trail.shift();
+            return;
+        }
+
         this.ball.x += this.ball.vx * (deltaTime / 1000);
         this.ball.y += this.ball.vy * (deltaTime / 1000);
         this.ball.z += this.ball.vz * (deltaTime / 1000);
 
         // 重力
-        this.ball.vz -= 9.8 * (deltaTime / 1000) * 0.1;
+        this.ball.vz -= 9.8 * (deltaTime / 1000) * 0.5;
 
-        // 地面に達したら
+        // 地面に達したら転がって減速
         if (this.ball.z < 0) {
             this.ball.z = 0;
             this.ball.vz = 0;
+            this.ball.vx *= 0.97;
+            this.ball.vy *= 0.97;
+        }
+
+        // 画面外に出たら非表示
+        if (this.ball.x < -0.2 || this.ball.x > 1.2 || this.ball.y < -0.3 || this.ball.y > 1.2) {
+            this.ball.visible = false;
         }
 
         // 軌跡を記録
@@ -260,42 +343,43 @@ const GameEngine = {
     // 描画
     render() {
         const ctx = this.ctx;
+        if (!ctx || this.width === 0) return;
+        this.updateFieldArea();
         const w = this.width;
-        const h = this.height;
+        const h = this.fieldH;
 
-        // 背景（空）
-        ctx.fillStyle = '#87CEEB';
-        ctx.fillRect(0, 0, w, h * 0.3);
-
-        // 芝生
+        // 芝生（キャンバス全体）
         ctx.fillStyle = '#2d5a27';
-        ctx.fillRect(0, h * 0.3, w, h * 0.7);
+        ctx.fillRect(0, 0, w, this.height);
 
         // 芝生のストライプ
         ctx.fillStyle = '#264d22';
-        for (let i = 0; i < 12; i++) {
-            if (i % 2 === 0) {
-                ctx.fillRect(0, h * 0.3 + i * (h * 0.7 / 12), w, h * 0.7 / 12);
-            }
+        const stripe = this.height / 14;
+        for (let i = 0; i < 14; i += 2) {
+            ctx.fillRect(0, i * stripe, w, stripe);
         }
+
+        // ここから先はグラウンド領域（スコアボードと操作パネルの間）に描く
+        ctx.save();
+        ctx.translate(0, this.fieldTop);
 
         // 内野の土
         ctx.fillStyle = '#8b4513';
         ctx.beginPath();
-        ctx.moveTo(w * 0.5, h * 0.15);
-        ctx.lineTo(w * 0.85, h * 0.5);
-        ctx.lineTo(w * 0.5, h * 0.85);
-        ctx.lineTo(w * 0.15, h * 0.5);
+        ctx.moveTo(w * 0.5, h * 0.17);
+        ctx.lineTo(w * 0.81, h * 0.5);
+        ctx.lineTo(w * 0.5, h * 0.84);
+        ctx.lineTo(w * 0.19, h * 0.5);
         ctx.closePath();
         ctx.fill();
 
         // 内野芝生
         ctx.fillStyle = '#2d5a27';
         ctx.beginPath();
-        ctx.moveTo(w * 0.5, h * 0.22);
-        ctx.lineTo(w * 0.78, h * 0.5);
-        ctx.lineTo(w * 0.5, h * 0.78);
-        ctx.lineTo(w * 0.22, h * 0.5);
+        ctx.moveTo(w * 0.5, h * 0.26);
+        ctx.lineTo(w * 0.71, h * 0.5);
+        ctx.lineTo(w * 0.5, h * 0.74);
+        ctx.lineTo(w * 0.29, h * 0.5);
         ctx.closePath();
         ctx.fill();
 
@@ -316,28 +400,39 @@ const GameEngine = {
         // ピッチャーマウンド
         ctx.fillStyle = '#8b4513';
         ctx.beginPath();
-        ctx.ellipse(w * 0.5, h * 0.45, 15, 8, 0, 0, Math.PI * 2);
+        ctx.ellipse(w * this.basePositions.mound.x, h * this.basePositions.mound.y, 15, 8, 0, 0, Math.PI * 2);
         ctx.fill();
 
         // ホームプレート
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.moveTo(w * 0.5, h * 0.85 - 5);
-        ctx.lineTo(w * 0.5 + 8, h * 0.85);
-        ctx.lineTo(w * 0.5, h * 0.85 + 5);
-        ctx.lineTo(w * 0.5 - 8, h * 0.85);
+        const hx = w * this.basePositions.home.x;
+        const hy = h * this.basePositions.home.y;
+        ctx.moveTo(hx, hy - 5);
+        ctx.lineTo(hx + 8, hy);
+        ctx.lineTo(hx, hy + 5);
+        ctx.lineTo(hx - 8, hy);
         ctx.closePath();
         ctx.fill();
 
         this.drawBases();
         this.drawPlayers();
         this.drawBall();
+        ctx.restore();
+    },
+
+    // グラウンドを描く範囲を決める（下の操作パネルに隠れないようにする）
+    updateFieldArea() {
+        const controls = document.getElementById('game-controls');
+        const controlsH = controls ? controls.offsetHeight : 0;
+        this.fieldTop = 60;
+        this.fieldH = Math.max(200, this.height - controlsH - this.fieldTop);
     },
 
     drawBases() {
         const ctx = this.ctx;
         const w = this.width;
-        const h = this.height;
+        const h = this.fieldH;
 
         ctx.fillStyle = '#ffffff';
         ctx.strokeStyle = '#333';
@@ -359,7 +454,7 @@ const GameEngine = {
     drawPlayers() {
         const ctx = this.ctx;
         const w = this.width;
-        const h = this.height;
+        const h = this.fieldH;
 
         // 野手を描画
         for (const pos in this.players) {
@@ -384,7 +479,7 @@ const GameEngine = {
     drawFielder(player) {
         const ctx = this.ctx;
         const w = this.width;
-        const h = this.height;
+        const h = this.fieldH;
         const x = player.x * w;
         const y = player.y * h;
 
@@ -406,7 +501,7 @@ const GameEngine = {
     drawRunner(runner) {
         const ctx = this.ctx;
         const w = this.width;
-        const h = this.height;
+        const h = this.fieldH;
         const x = runner.x * w;
         const y = runner.y * h;
 
@@ -428,7 +523,7 @@ const GameEngine = {
     drawBatter() {
         const ctx = this.ctx;
         const w = this.width;
-        const h = this.height;
+        const h = this.fieldH;
         const player = this.players['BATTER'];
 
         if (!player) return;
@@ -471,7 +566,7 @@ const GameEngine = {
     drawBall() {
         const ctx = this.ctx;
         const w = this.width;
-        const h = this.height;
+        const h = this.fieldH;
 
         if (!this.ball.visible || this.ball.trail.length < 2) return;
 
@@ -479,12 +574,12 @@ const GameEngine = {
         ctx.lineWidth = 2;
         ctx.beginPath();
 
-        for (let i = 0; i < this.ball.trail.length - 1; i++) {
+        for (let i = 0; i < this.ball.trail.length; i++) {
             const p = this.ball.trail[i];
             if (i === 0) {
-                ctx.moveTo(p.x * w, p.y * h);
+                ctx.moveTo(p.x * w, p.y * h - p.z * 20);
             } else {
-                ctx.lineTo(p.x * w, p.y * h);
+                ctx.lineTo(p.x * w, p.y * h - p.z * 20);
             }
         }
 
@@ -514,16 +609,42 @@ const GameEngine = {
         this.players[pos].targetY = y;
     },
 
-    // 球を打つ
-    hitBall(direction, power) {
+    // 投球（from から to へ duration ミリ秒で届く）
+    throwPitch(from, to, duration) {
         this.ball.visible = true;
         this.ball.trail = [];
+        this.ball.vx = this.ball.vy = this.ball.vz = 0;
+        this.ball.pitch = { from, to, duration, start: performance.now() };
+    },
 
-        const speed = power * 2;
-        const angle = (direction / 90) * (Math.PI / 2);
+    // 打球（direction: -45〜45度、type: 打球の種類）
+    hitBall(direction, type) {
+        const home = this.basePositions.home;
+        this.ball.pitch = null;
+        this.ball.visible = true;
+        this.ball.trail = [];
+        this.ball.x = home.x;
+        this.ball.y = home.y;
+        this.ball.z = 0;
 
-        this.ball.vx = Math.sin(angle) * speed;
-        this.ball.vy = -Math.cos(angle) * speed;
-        this.ball.vz = power * 0.5;
+        const profile = {
+            hr: { speed: 1.1, lift: 3.2 },
+            triple: { speed: 0.9, lift: 2.0 },
+            double: { speed: 0.8, lift: 1.6 },
+            single: { speed: 0.6, lift: 0.6 },
+            flyout: { speed: 0.6, lift: 2.4 },
+            groundout: { speed: 0.5, lift: 0 },
+            foul: { speed: 0.6, lift: 1.5 },
+            bunt: { speed: 0.15, lift: 0 }
+        }[type] || { speed: 0.6, lift: 1 };
+
+        // ファウルはファウルゾーンへ
+        let deg = direction;
+        if (type === 'foul') deg = (Math.random() < 0.5 ? -1 : 1) * (55 + Math.random() * 30);
+        const angle = deg * Math.PI / 180;
+
+        this.ball.vx = Math.sin(angle) * profile.speed;
+        this.ball.vy = -Math.cos(angle) * profile.speed;
+        this.ball.vz = profile.lift;
     }
 };

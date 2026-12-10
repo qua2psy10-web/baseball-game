@@ -293,9 +293,9 @@ body {
     border-radius: 10px;
     padding: 8px 12px;
     z-index: 10;
-    display: grid;
-    grid-template-columns: auto repeat(9, 1fr) auto auto auto;
-    gap: 2px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
     font-size: 11px;
     border: 2px solid #333;
 }
@@ -359,6 +359,72 @@ body {
 .base-path.occupied {
     background: #ff6b00;
     box-shadow: 0 0 5px #ff6b00;
+}
+
+/* スコアボードの行・塁表示（HTML側のクラス名に合わせる） */
+.sb-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    font-weight: bold;
+}
+
+#bases-display {
+    position: relative;
+    width: 44px;
+    height: 36px;
+    margin-top: 6px;
+}
+
+#bases-display .base {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    background: #333;
+    border: 1px solid #888;
+    transform: rotate(45deg);
+}
+
+#base-second { left: 16px; top: 2px; }
+#base-first { left: 30px; top: 16px; }
+#base-third { left: 2px; top: 16px; }
+
+#bases-display .base.occupied {
+    background: #ff6b00;
+    box-shadow: 0 0 5px #ff6b00;
+}
+
+#message-text {
+    white-space: nowrap;
+    font-size: 26px;
+    font-weight: bold;
+}
+
+#running-controls {
+    display: flex;
+    gap: 12px;
+    margin-top: 10px;
+    padding: 10px 15px;
+}
+
+#running-controls.hidden {
+    display: none;
+}
+
+.btn-action {
+    flex: 1;
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.12);
+    color: white;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: bold;
+}
+
+.btn-action:active {
+    background: rgba(255, 165, 0, 0.35);
+    border-color: #ff6b00;
 }
 
 /* ゲームコントロール */
@@ -461,7 +527,7 @@ body {
     transform: translate(-50%, -50%);
     background: rgba(0, 0, 0, 0.9);
     border-radius: 15px;
-    padding: 30px 50px;
+    padding: 18px 28px;
     z-index: 100;
     text-align: center;
     animation: messagePopup 0.3s ease-out;

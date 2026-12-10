@@ -17,6 +17,13 @@ const AudioSystem = {
         }
     },
 
+    // ブラウザは操作前の音声再生を止めているので、タップ時に再開する
+    unlock() {
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    },
+
     setVolume(v) {
         this.volume = v;
         if (this.masterGain) {
