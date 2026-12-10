@@ -556,7 +556,9 @@ body {
 }
 
 #pitch-marker.hidden,
-.info-item.hidden {
+.info-item.hidden,
+.btn.hidden,
+#scoreboard.hidden {
     display: none;
 }
 
