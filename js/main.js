@@ -25,26 +25,10 @@ const ScreenManager = {
             confirmBtn.addEventListener('click', () => this.confirmTeam());
         }
 
-        // 投球タイプボタン
-        document.querySelectorAll('.btn-pitch').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                const type = btn.dataset.pitch;
-                Game.selectPitchType(type);
-                e.stopPropagation();
-            });
-        });
+        // 投球タイプ・走塁ボタンは game.js 側で登録済み（ここで登録すると2回実行される）
 
-        // 走塁ボタン
-        const btnSteal = document.getElementById('btn-steal');
-        const btnBunt = document.getElementById('btn-bunt');
-
-        if (btnSteal) {
-            btnSteal.addEventListener('click', () => Game.handleSteal());
-        }
-
-        if (btnBunt) {
-            btnBunt.addEventListener('click', () => Game.handleBunt());
-        }
+        // iPhone などでは最初のタップまで音が出ないため、最初の操作で音声を有効化
+        document.addEventListener('pointerdown', () => AudioSystem.unlock(), { once: true });
     },
 
     // アクション処理
@@ -62,10 +46,17 @@ const ScreenManager = {
                 this.showScreen('screen-title');
                 break;
             case 'title':
+                Game.stopGame();
                 this.showScreen('screen-title');
                 break;
             case 'retry':
-                this.showScreen('screen-title');
+                // 同じ組み合わせでもう一度
+                if (this.selectedTeam && Game.cpuTeam) {
+                    this.showScreen('screen-game');
+                    Game.startGame(this.selectedTeam, Game.cpuTeam);
+                } else {
+                    this.showScreen('screen-title');
+                }
                 break;
         }
     },
@@ -133,9 +124,9 @@ const ScreenManager = {
         const otherTeams = TEAMS.filter(t => t.id !== this.selectedTeam.id);
         const cpuTeam = otherTeams[Math.floor(Math.random() * otherTeams.length)];
 
-        // ゲーム開始
-        Game.startGame(this.selectedTeam, cpuTeam);
+        // 先に試合画面を表示してから開始する（非表示のままだとキャンバスの大きさが0になる）
         this.showScreen('screen-game');
+        Game.startGame(this.selectedTeam, cpuTeam);
     }
 };
 
