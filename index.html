@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>プロ野球マスター</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <!-- タイトル画面 -->
+    <div id="screen-title" class="screen active">
+        <div class="title-bg"></div>
+        <div class="title-content">
+            <h1 class="game-title">プロ野球マスター</h1>
+            <p class="game-subtitle">PROFESSIONAL BASEBALL MASTER</p>
+            <div class="menu-buttons">
+                <button class="btn btn-primary btn-large" data-action="season">
+                    <span class="btn-icon">🏆</span>
+                    <span class="btn-text">シーズンモード</span>
+                </button>
+                <button class="btn btn-primary" data-action="practice">
+                    <span class="btn-icon">🎯</span>
+                    <span class="btn-text">練習モード</span>
+                </button>
+                <button class="btn btn-primary" data-action="homerun">
+                    <span class="btn-icon">💫</span>
+                    <span class="btn-text">ホームランコンテスト</span>
+                </button>
+                <button class="btn btn-secondary" data-action="settings">
+                    <span class="btn-icon">⚙️</span>
+                    <span class="btn-text">設定</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- チーム選択画面 -->
+    <div id="screen-team-select" class="screen">
+        <div class="screen-header">
+            <button class="btn btn-back" data-action="back">← 戻る</button>
+            <h2>チームを選択</h2>
+        </div>
+        <div class="team-grid" id="team-grid"></div>
+        <button class="btn btn-primary btn-confirm" id="btn-confirm-team" disabled>
+            このチームで決定
+        </button>
+    </div>
+
+    <!-- 試合画面 -->
+    <div id="screen-game" class="screen">
+        <div id="game-container">
+            <!-- スコアボード -->
+            <div id="scoreboard">
+                <div class="sb-row">
+                    <span class="sb-team" id="sb-away">VISITORS</span>
+                    <span class="sb-score" id="sb-away-score">0</span>
+                </div>
+                <div class="sb-row">
+                    <span class="sb-team" id="sb-home">HOME</span>
+                    <span class="sb-score" id="sb-home-score">0</span>
+                </div>
+            </div>
+
+            <!-- ゲーム情報 -->
+            <div id="game-info">
+                <div class="info-item">
+                    <span id="inning-display">1回表</span>
+                </div>
+                <div class="info-item">
+                    <span id="count-display">0-0</span>
+                </div>
+                <div class="info-item">
+                    <span id="outs-display">0 OUT</span>
+                </div>
+                <div id="bases-display">
+                    <div class="base" id="base-first"></div>
+                    <div class="base" id="base-second"></div>
+                    <div class="base" id="base-third"></div>
+                </div>
+            </div>
+
+            <!-- ゲームキャンバス -->
+            <canvas id="game-canvas"></canvas>
+
+            <!-- ゲームコントロール -->
+            <div id="game-controls">
+                <!-- 打撃モード -->
+                <div id="batting-controls" class="controls-panel">
+                    <div id="timing-bar-container">
+                        <div class="timing-label">タイミング</div>
+                        <div id="timing-bar">
+                            <div id="timing-zone"></div>
+                            <div id="timing-indicator"></div>
+                        </div>
+                    </div>
+                    <div class="control-hint">タップでスイング！</div>
+                </div>
+
+                <!-- 投球モード -->
+                <div id="pitching-controls" class="controls-panel hidden">
+                    <div class="pitch-selector">
+                        <button class="btn pitch-btn" data-pitch="fastball">直球</button>
+                        <button class="btn pitch-btn" data-pitch="curve">カーブ</button>
+                        <button class="btn pitch-btn" data-pitch="slider">スライダー</button>
+                        <button class="btn pitch-btn" data-pitch="changeup">chg</button>
+                    </div>
+                    <div class="control-hint">コースをタップして投球</div>
+                </div>
+
+                <!-- 走塁 -->
+                <div id="running-controls" class="controls-panel hidden">
+                    <button class="btn btn-action" id="btn-steal">ステール</button>
+                    <button class="btn btn-action" id="btn-bunt">バント</button>
+                </div>
+            </div>
+
+            <!-- メッセージ表示 -->
+            <div id="message-overlay" class="hidden">
+                <div id="message-text"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 結果画面 -->
+    <div id="screen-result" class="screen">
+        <div class="result-content">
+            <h2 id="result-title">試合終了</h2>
+            <div id="result-score"></div>
+            <div id="result-stats"></div>
+            <div class="result-buttons">
+                <button class="btn btn-primary" data-action="title">タイトルへ</button>
+                <button class="btn btn-secondary" data-action="retry">もう一度</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 設定画面 -->
+    <div id="screen-settings" class="screen">
+        <div class="screen-header">
+            <button class="btn btn-back" data-action="back">← 戻る</button>
+            <h2>設定</h2>
+        </div>
+        <div class="settings-content">
+            <div class="setting-group">
+                <label class="setting-label">音量</label>
+                <input type="range" id="setting-volume" min="0" max="100" value="70" class="setting-slider">
+            </div>
+            <div class="setting-group">
+                <label class="setting-label">難易度</label>
+                <select id="setting-difficulty" class="setting-select">
+                    <option value="easy">イージー</option>
+                    <option value="normal" selected>ノーマル</option>
+                    <option value="hard">ハード</option>
+                    <option value="allstar">オールスター</option>
+                </select>
+            </div>
+            <div class="setting-group">
+                <label class="setting-label">イニング数</label>
+                <select id="setting-innings" class="setting-select">
+                    <option value="3">3イニング</option>
+                    <option value="5">5イニング</option>
+                    <option value="9" selected>9イニング</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- スクリプト -->
+    <script src="js/teams.js"></script>
+    <script src="js/audio.js"></script>
+    <script src="js/game.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>
