@@ -26,7 +26,7 @@ const ScreenManager = {
         }
 
         // 投球タイプボタン
-        document.querySelectorAll('.pitch-btn').forEach(btn => {
+        document.querySelectorAll('.btn-pitch').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 const type = btn.dataset.pitch;
                 Game.selectPitchType(type);
@@ -139,7 +139,7 @@ const ScreenManager = {
     }
 };
 
-// ゲームエンジン初期化
+// ゲーム初期化
 function initGame() {
     // サウンドシステム初期化
     AudioSystem.init();

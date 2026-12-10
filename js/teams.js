@@ -169,28 +169,3 @@ const TEAMS = [
         }
     }
 ];
-
-// チーム統計の合計
-function getTeamStrength(team) {
-    if (!team) return 50;
-    const stats = team.stats;
-    return {
-        batting: (stats.batting.contact + stats.batting.power + stats.batting.discipline) / 3,
-        pitching: (stats.pitching.velocity + stats.pitching.movement + stats.pitching.control) / 3,
-        fielding: (stats.fielding.range + stats.fielding.arm + stats.fielding.error) / 3,
-        defense: (stats.defense.insight + stats.defense.confluence + stats.defense.rightSeat) / 3,
-        overall: (stats.batting.contact + stats.batting.power + stats.pitching.velocity + stats.pitching.control + stats.fielding.range + stats.defense.insight) / 6
-    };
-}
-
-// 難易度に応じたAIレベル
-function getDifficultyMultiplier() {
-    const difficulty = document.getElementById('setting-difficulty')?.value || 'normal';
-    const multipliers = {
-        easy: 0.7,
-        normal: 1.0,
-        hard: 1.3,
-        allstar: 1.5
-    };
-    return multipliers[difficulty] || 1.0;
-}
