@@ -74,6 +74,9 @@
                 <div class="info-item">
                     <span id="outs-display">0 OUT</span>
                 </div>
+                <div class="info-item hidden">
+                    <span id="pitchcount-display">投球数 0</span>
+                </div>
                 <div id="bases-display">
                     <div class="base" id="base-first"></div>
                     <div class="base" id="base-second"></div>
@@ -101,11 +104,13 @@
                 <!-- 投球モード -->
                 <div id="pitching-controls" class="controls-panel hidden">
                     <div class="pitch-selector">
-                        <button class="btn pitch-btn" data-pitch="fastball">直球</button>
-                        <button class="btn pitch-btn" data-pitch="curve">カーブ</button>
-                        <button class="btn pitch-btn" data-pitch="slider">スライダー</button>
-                        <button class="btn pitch-btn" data-pitch="changeup">chg</button>
+                        <button class="btn btn-pitch pitch-btn selected" data-pitch="fastball">直球</button>
+                        <button class="btn btn-pitch pitch-btn" data-pitch="curve">カーブ</button>
+                        <button class="btn btn-pitch pitch-btn" data-pitch="slider">スライダー</button>
+                        <button class="btn btn-pitch pitch-btn" data-pitch="changeup">チェンジ<br>アップ</button>
                     </div>
+                    <!-- コース（捕手から見た向き。中央の3×3がストライクゾーン） -->
+                    <div id="pitch-zone"></div>
                     <div class="control-hint">コースをタップして投球</div>
                 </div>
 
@@ -154,6 +159,13 @@
                     <option value="normal" selected>ノーマル</option>
                     <option value="hard">ハード</option>
                     <option value="allstar">オールスター</option>
+                </select>
+            </div>
+            <div class="setting-group">
+                <label class="setting-label">守備（投球）</label>
+                <select id="setting-pitchmode" class="setting-select">
+                    <option value="manual" selected>自分で投げる</option>
+                    <option value="auto">おまかせ（自動）</option>
                 </select>
             </div>
             <div class="setting-group">
