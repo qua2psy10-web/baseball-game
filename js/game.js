@@ -35,8 +35,14 @@ const Game = {
     settings: {
         volume: 0.7,
         difficulty: 'normal',
-        innings: 9
+        innings: 9,
+        pitchMode: 'manual' // manual: 守備時は自分で投げる / auto: 相手の攻撃をおまかせで進める
     },
+
+    // 投球モード用
+    pitchCount: 0,      // 自チーム投手の投球数
+    recentPitches: [],  // 直近の球種（同じ球種が続くと打たれやすい）
+    aim: null,
 
     // 難易度ごとのパラメータ
     // pitchMs: 投球がホームに届くまでの時間、window: タイミングの許容幅、cpuPower: CPU打線の強さ
@@ -95,6 +101,15 @@ const Game = {
             });
         }
 
+        const pitchMode = document.getElementById('setting-pitchmode');
+        if (pitchMode) {
+            pitchMode.value = this.settings.pitchMode;
+            pitchMode.addEventListener('change', (e) => {
+                this.settings.pitchMode = e.target.value;
+                this.saveSettings();
+            });
+        }
+
         AudioSystem.setVolume(this.settings.volume);
     },
 
@@ -126,6 +141,29 @@ const Game = {
                 e.stopPropagation();
             });
         });
+
+        // コース選択（5×5。中央の3×3がストライクゾーン）
+        const zone = document.getElementById('pitch-zone');
+        if (zone) {
+            zone.innerHTML = '';
+            for (let row = 0; row < 5; row++) {
+                for (let col = 0; col < 5; col++) {
+                    const cell = document.createElement('button');
+                    const inZone = row >= 1 && row <= 3 && col >= 1 && col <= 3;
+                    cell.className = 'zone-cell' + (inZone ? ' strike' : '');
+                    cell.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        AudioSystem.unlock();
+                        this.userPitch(col - 2, row - 2);
+                    });
+                    zone.appendChild(cell);
+                }
+            }
+            const marker = document.createElement('div');
+            marker.id = 'pitch-marker';
+            marker.className = 'hidden';
+            zone.appendChild(marker);
+        }
 
         const btnSteal = document.getElementById('btn-steal');
         const btnBunt = document.getElementById('btn-bunt');
@@ -166,6 +204,10 @@ const Game = {
         this.hits = { away: 0, home: 0 };
         this.errors = { away: 0, home: 0 };
         this.runners = { first: null, second: null, third: null };
+        this.pitchCount = 0;
+        this.recentPitches = [];
+        this.pitchType = 'fastball';
+        this.highlightPitchType();
 
         GameEngine.init();
         GameEngine.resize();
@@ -200,7 +242,12 @@ const Game = {
         GameEngine.resetFielders();
         this.updateUI();
 
-        if (this.isTop) {
+        if (this.isTop && this.settings.pitchMode === 'manual') {
+            this.state = 'result';
+            this.setControls('pitching');
+            this.showResult(`${this.inning}回表 守備（あなたが投げます）`);
+            this.later(() => this.readyToPitch(), 1600);
+        } else if (this.isTop) {
             this.state = 'cpu';
             this.setControls('cpu');
             this.showResult(`${this.inning}回表 ${this.cpuTeam.nickname}の攻撃`);
@@ -220,9 +267,11 @@ const Game = {
         const pitching = document.getElementById('pitching-controls');
         const hint = document.querySelector('#batting-controls .control-hint');
 
-        if (pitching) pitching.classList.add('hidden');
-        if (batting) batting.classList.remove('hidden');
+        if (pitching) pitching.classList.toggle('hidden', mode !== 'pitching');
+        if (batting) batting.classList.toggle('hidden', mode === 'pitching');
         if (running) running.classList.toggle('hidden', mode !== 'batting');
+        const pc = document.getElementById('pitchcount-display');
+        if (pc) pc.parentElement.classList.toggle('hidden', mode !== 'pitching');
         if (hint) {
             hint.textContent = mode === 'batting'
                 ? '球がホームに来た瞬間にタップでスイング！'
@@ -293,39 +342,18 @@ const Game = {
     judgeTakenPitch() {
         if (this.state !== 'pitching' || this.currentPitch.swung) return;
         GameEngine.ball.visible = false;
-
-        if (this.currentPitch.isStrike) {
-            this.strikes++;
-            AudioSystem.strike();
-            if (this.strikes >= 3) {
-                AudioSystem.strikeout();
-                this.endPlateAppearance('見逃し三振！', { out: true });
-            } else {
-                this.showResult(`ストライク（${this.currentPitch.kmh}km/h）`);
-                this.nextPitch();
-            }
-        } else {
-            this.balls++;
-            AudioSystem.ball();
-            if (this.balls >= 4) {
-                this.forceAdvance('home');
-                this.endPlateAppearance('フォアボール', {});
-            } else {
-                this.showResult(`ボール（${this.currentPitch.kmh}km/h）`);
-                this.nextPitch();
-            }
-        }
+        this.callPitch(this.currentPitch.isStrike);
     },
 
     nextPitch() {
         this.state = 'result';
         this.updateUI();
-        this.later(() => this.startPitching(), 1300);
+        this.later(() => (this.isTop ? this.readyToPitch() : this.startPitching()), 1300);
     },
 
     // スイング
     handleSwing() {
-        if (this.state !== 'pitching' || this.currentPitch.swung) return;
+        if (this.isTop || this.state !== 'pitching' || this.currentPitch.swung) return;
         this.currentPitch.swung = true;
 
         // 0 = 投球直後, 1 = ホーム到達。1に近いほどジャストミート
@@ -367,11 +395,11 @@ const Game = {
     },
 
     // 打球の結果を決める
-    simulateContact(quality) {
+    simulateContact(quality, team = this.playerTeam) {
         const directions = [-35, -18, 0, 18, 35];
         const direction = directions[Math.floor(Math.random() * directions.length)];
-        const power = this.playerTeam.stats.batting.power;
-        const contact = this.playerTeam.stats.batting.contact;
+        const power = team.stats.batting.power;
+        const contact = team.stats.batting.contact;
 
         const foulRate = quality >= 1.5 ? 0.12 : quality >= 1.2 ? 0.25 : 0.4;
         if (Math.random() < foulRate) {
@@ -402,13 +430,12 @@ const Game = {
         GameEngine.hitBall(result.direction, result.type);
         this.moveFieldersForBall(result);
 
-        const side = 'home';
+        const side = this.battingSide;
         switch (result.type) {
             case 'foul':
                 if (this.strikes < 2) this.strikes++;
                 this.showResult('ファウル');
-                this.updateUI();
-                this.later(() => this.startPitching(), 1500);
+                this.nextPitch();
                 return;
             case 'hr':
                 AudioSystem.homeRun();
@@ -455,6 +482,8 @@ const Game = {
         this.later(() => {
             if (this.outs >= 3) {
                 this.endHalfInning();
+            } else if (this.isTop && this.settings.pitchMode === 'manual') {
+                this.readyToPitch();
             } else if (this.isTop) {
                 this.cpuAtBat();
             } else {
@@ -536,6 +565,173 @@ const Game = {
             return true;
         }
         return false;
+    },
+
+    // ===== 投球モード（守備時に自分で投げる） =====
+
+    // 投球の準備（球種とコースの選択待ち）
+    readyToPitch() {
+        if (this.state === 'over') return;
+        this.state = 'aiming';
+        GameEngine.resetFielders();
+        this.updateUI();
+        const hint = document.querySelector('#pitching-controls .control-hint');
+        if (hint) hint.textContent = `${this.getPitchName(this.pitchType)}：コースをタップして投球`;
+    },
+
+    // 疲れ（投球数がスタミナを超えると制球と球威が落ちる）
+    get fatigue() {
+        const endurance = this.playerTeam.stats.pitching.endurance;
+        return Math.max(0, (this.pitchCount - endurance) / 60);
+    },
+
+    // 球種ごとの性質
+    pitchProfile(type) {
+        const p = this.playerTeam.stats.pitching;
+        const base = {
+            fastball: { kmh: 128 + p.velocity * 0.28, breakX: 0,     error: 1.0, fool: 0 },
+            curve:    { kmh: 100 + p.velocity * 0.2,  breakX: -0.05, error: 1.3, fool: 0.12 },
+            slider:   { kmh: 112 + p.velocity * 0.24, breakX: 0.04,  error: 1.15, fool: 0.1 },
+            changeup: { kmh: 108 + p.velocity * 0.22, breakX: 0.015, error: 1.1, fool: 0.08 }
+        }[type] || { kmh: 140, breakX: 0, error: 1, fool: 0 };
+        return { ...base, kmh: Math.round(base.kmh - this.fatigue * 8 + (Math.random() * 4 - 2)) };
+    },
+
+    // 投球（x, y: -2〜2 のコース。|x|,|y| ≦ 1 のマスがストライクゾーン）
+    userPitch(aimX, aimY) {
+        if (!this.isTop || this.state !== 'aiming') return;
+        this.state = 'userpitch';
+
+        const type = this.pitchType;
+        const prof = this.pitchProfile(type);
+        const control = this.playerTeam.stats.pitching.control;
+
+        // 制球のブレ（コントロールが低い・疲れているほど大きい）
+        const sigma = (0.22 + (85 - control) * 0.012 + this.fatigue * 0.5) * prof.error;
+        const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.4;
+        const x = aimX + gauss() * sigma;
+        const y = aimY + gauss() * sigma;
+        const isStrike = Math.abs(x) <= 1.5 && Math.abs(y) <= 1.5;
+
+        this.pitchCount++;
+        this.recentPitches.push(type);
+        if (this.recentPitches.length > 3) this.recentPitches.shift();
+
+        const duration = 900 * 145 / prof.kmh;
+        this.currentPitch = { type, duration, isStrike, kmh: prof.kmh, x, y, fool: prof.fool, start: performance.now() };
+
+        // 実際に行ったコースを表示
+        this.showPitchMarker(x, y);
+
+        GameEngine.animations.pitcher.windup = true;
+        GameEngine.animations.pitcher.frame = 0;
+        const from = GameEngine.basePositions.mound;
+        const home = GameEngine.basePositions.home;
+        this.later(() => {
+            this.currentPitch.start = performance.now();
+            GameEngine.throwPitch(from, { x: home.x + x * 0.018, y: home.y }, duration, prof.breakX);
+            this.later(() => this.cpuBatterReacts(), duration);
+        }, 500);
+        this.updateUI();
+    },
+
+    showPitchMarker(x, y) {
+        const marker = document.getElementById('pitch-marker');
+        if (!marker) return;
+        // 5×5 マスの中心が 10%,30%,50%,70%,90%
+        const toPct = (v) => Math.max(0, Math.min(100, 50 + v * 20));
+        marker.style.left = toPct(x) + '%';
+        marker.style.top = toPct(y) + '%';
+        marker.classList.remove('hidden');
+    },
+
+    // CPU打者の反応（振るか、当たるか）
+    cpuBatterReacts() {
+        if (this.state !== 'userpitch') return;
+        const pitch = this.currentPitch;
+        const bat = this.cpuTeam.stats.batting;
+        const pit = this.playerTeam.stats.pitching;
+        const edge = Math.max(Math.abs(pitch.x), Math.abs(pitch.y)); // 0 = ど真ん中
+
+        // 振る確率
+        let swing;
+        if (pitch.isStrike) {
+            swing = edge < 0.75 ? 0.78 : 0.6;
+            if (this.balls === 3) swing -= 0.15;
+        } else {
+            swing = edge < 2.1 ? 0.3 + pitch.fool : 0.08;
+            swing *= 1 - (bat.discipline - 70) / 60;
+        }
+        if (this.strikes === 2) swing += pitch.isStrike ? 0.2 : 0.15;
+
+        if (Math.random() >= swing) {
+            // 見逃し
+            GameEngine.ball.visible = false;
+            this.callPitch(pitch.isStrike);
+            return;
+        }
+
+        GameEngine.animations.batter.swinging = true;
+        GameEngine.animations.batter.frame = 0;
+
+        // 当たる確率
+        let hit = pitch.isStrike ? (edge < 0.75 ? 0.92 : 0.8) : 0.55;
+        hit *= bat.contact / 75;
+        hit *= this.diff.cpuPower;
+        hit -= pitch.fool;
+        hit -= pitch.type === 'fastball' ? (pit.velocity - 70) * 0.008 : (pit.movement - 70) * 0.008;
+        // 同じ球種が続くと狙われる
+        const same = this.recentPitches.filter(t => t === pitch.type).length;
+        if (same >= 3) hit += 0.12;
+        hit += this.fatigue * 0.15;
+
+        if (Math.random() >= hit) {
+            this.later(() => { GameEngine.ball.visible = false; }, 250);
+            this.strikes++;
+            AudioSystem.strike();
+            if (this.strikes >= 3) {
+                AudioSystem.strikeout();
+                this.endPlateAppearance('空振り三振！', { out: true });
+            } else {
+                this.showResult(`空振り（${pitch.kmh}km/h）`);
+                this.nextPitch();
+            }
+            return;
+        }
+
+        // 当たりの質（真ん中ほど強い打球）
+        const r = Math.random();
+        const great = (edge < 0.75 && pitch.isStrike ? 0.3 : 0.12) * this.diff.cpuPower + (same >= 3 ? 0.1 : 0);
+        const quality = r < great ? 1.5 : r < great + 0.35 ? 1.2 : 0.8;
+
+        AudioSystem.batHit();
+        this.processHitResult(this.simulateContact(quality, this.cpuTeam));
+    },
+
+    // ストライク/ボールの判定（見逃し時）
+    callPitch(isStrike) {
+        const kmh = this.currentPitch.kmh;
+        if (isStrike) {
+            this.strikes++;
+            AudioSystem.strike();
+            if (this.strikes >= 3) {
+                AudioSystem.strikeout();
+                this.endPlateAppearance('見逃し三振！', { out: true });
+            } else {
+                this.showResult(`ストライク（${kmh}km/h）`);
+                this.nextPitch();
+            }
+        } else {
+            this.balls++;
+            AudioSystem.ball();
+            if (this.balls >= 4) {
+                this.forceAdvance(this.battingSide);
+                this.endPlateAppearance('フォアボール', {});
+            } else {
+                this.showResult(`ボール（${kmh}km/h）`);
+                this.nextPitch();
+            }
+        }
     },
 
     // ===== CPUの攻撃（自動進行） =====
@@ -649,10 +845,18 @@ const Game = {
         }
     },
 
-    // 球種選択（将来の投球モード用）
+    // 球種選択
     selectPitchType(type) {
         this.pitchType = type;
-        this.showResult(`${this.getPitchName(type)} を選択`);
+        this.highlightPitchType();
+        const hint = document.querySelector('#pitching-controls .control-hint');
+        if (hint) hint.textContent = `${this.getPitchName(type)}：コースをタップして投球`;
+    },
+
+    highlightPitchType() {
+        document.querySelectorAll('.pitch-btn').forEach(btn => {
+            btn.classList.toggle('selected', btn.dataset.pitch === this.pitchType);
+        });
     },
 
     getPitchName(type) {
@@ -758,6 +962,8 @@ const Game = {
         if (inningInfo) inningInfo.textContent = `${this.inning}回${this.isTop ? '表' : '裏'}`;
         if (countInfo) countInfo.textContent = `B${this.balls} S${this.strikes}`;
         if (outsInfo) outsInfo.textContent = `${this.outs} OUT`;
+        const pc = document.getElementById('pitchcount-display');
+        if (pc) pc.textContent = `投球数 ${this.pitchCount}` + (this.fatigue > 0 ? '（疲れ）' : '');
 
         this.updateScoreboard();
         this.updateBasesVisual();

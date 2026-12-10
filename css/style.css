@@ -498,9 +498,66 @@ body {
 /* 投球コントロール */
 .pitch-selector {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-    margin-bottom: 15px;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.pitch-selector .btn-pitch {
+    display: block;
+    white-space: nowrap;
+    padding: 6px 2px;
+    font-size: 13px;
+    min-height: 44px;
+    line-height: 1.1;
+}
+
+.btn-pitch.selected {
+    background: rgba(255, 107, 0, 0.45);
+    border-color: #ff6b00;
+}
+
+/* コース選択グリッド */
+#pitch-zone {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    grid-template-rows: repeat(5, 1fr);
+    gap: 3px;
+    width: 190px;
+    height: 190px;
+    margin: 0 auto;
+}
+
+.zone-cell {
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.zone-cell.strike {
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.5);
+}
+
+.zone-cell:active {
+    background: rgba(255, 107, 0, 0.6);
+}
+
+#pitch-marker {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border-radius: 50%;
+    background: #fff;
+    border: 2px solid #c00;
+    pointer-events: none;
+}
+
+#pitch-marker.hidden,
+.info-item.hidden {
+    display: none;
 }
 
 .btn-pitch {

@@ -282,7 +282,9 @@ const GameEngine = {
         if (this.ball.pitch) {
             const pt = this.ball.pitch;
             const t = (performance.now() - pt.start) / pt.duration;
-            this.ball.x = pt.from.x + (pt.to.x - pt.from.x) * t;
+            // 変化球は終盤に曲がる（最初は曲がる分だけ外を向いて飛ぶ）
+            const bx = pt.breakX || 0;
+            this.ball.x = pt.from.x + (pt.to.x - bx - pt.from.x) * t + bx * t * t * t;
             this.ball.y = pt.from.y + (pt.to.y - pt.from.y) * t;
             this.ball.z = 0;
             if (t > 1.4) {
@@ -609,12 +611,12 @@ const GameEngine = {
         this.players[pos].targetY = y;
     },
 
-    // 投球（from から to へ duration ミリ秒で届く）
-    throwPitch(from, to, duration) {
+    // 投球（from から to へ duration ミリ秒で届く。breakX は変化球の横の曲がり幅）
+    throwPitch(from, to, duration, breakX = 0) {
         this.ball.visible = true;
         this.ball.trail = [];
         this.ball.vx = this.ball.vy = this.ball.vz = 0;
-        this.ball.pitch = { from, to, duration, start: performance.now() };
+        this.ball.pitch = { from, to, duration, breakX, start: performance.now() };
     },
 
     // 打球（direction: -45〜45度、type: 打球の種類）
