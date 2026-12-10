@@ -403,9 +403,9 @@ const Game = {
         const gap = Math.abs(progress - 1) / this.diff.window;
 
         let quality;
-        if (gap < 0.06) quality = 1.5;       // ジャスト
-        else if (gap < 0.13) quality = 1.2;  // まずまず
-        else if (gap < 0.22) quality = 0.8;  // 当てただけ
+        if (gap < 0.08) quality = 1.5;       // ジャスト
+        else if (gap < 0.16) quality = 1.2;  // まずまず
+        else if (gap < 0.26) quality = 0.8;  // 当てただけ
         else quality = 0;                    // 空振り
 
         // ボール球は芯でとらえにくい
@@ -461,19 +461,26 @@ const Game = {
         const power = team.stats.batting.power;
         const contact = team.stats.batting.contact;
 
-        const foulRate = quality >= 1.5 ? 0.12 : quality >= 1.2 ? 0.25 : 0.4;
+        // ホームランコンテストはファウルもアウトになるので少なめにする
+        const contest = hrBoost > 1;
+        const foulRate = (quality >= 1.5 ? 0.12 : quality >= 1.2 ? 0.25 : 0.4) * (contest ? 0.5 : 1);
         if (Math.random() < foulRate) {
             return { type: 'foul', direction };
         }
 
         // 当たりの質ごとの出現率（残りはアウト）
         const table = quality >= 1.5
-            ? { hr: 0.16, triple: 0.04, double: 0.18, single: 0.3 }
+            ? { hr: 0.22, triple: 0.04, double: 0.18, single: 0.28 }
             : quality >= 1.2
-                ? { hr: 0.05, triple: 0.02, double: 0.12, single: 0.3 }
-                : { hr: 0, triple: 0, double: 0.04, single: 0.2 };
+                ? { hr: 0.08, triple: 0.02, double: 0.12, single: 0.3 }
+                : { hr: 0.01, triple: 0, double: 0.04, single: 0.2 };
 
-        table.hr *= (power / 75) * hrBoost;
+        if (contest) {
+            // ホームランコンテスト用（打ちごろの球なので芯に当たれば高い確率で入る）
+            table.hr = Math.min(0.85, (quality >= 1.5 ? 0.65 : quality >= 1.2 ? 0.35 : 0.08) * (power / 75));
+        } else {
+            table.hr *= power / 75;
+        }
         table.single *= contact / 75;
 
         let r = Math.random();
