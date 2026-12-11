@@ -37,12 +37,20 @@ const Game = {
         difficulty: 'normal',
         innings: 9,
         pitchMode: 'manual', // manual: 守備時は自分で投げる / auto: 相手の攻撃をおまかせで進める
-        crowd: true          // 歓声・応援の音
+        crowd: true,         // 歓声・応援の音
+        hrSpeed: 'slow'      // ホームランコンテストで前回選んだ球速
     },
 
     // ゲームモード: season（試合）, practice（練習）, homerun（ホームランコンテスト）
     mode: 'season',
     HR_CONTEST_OUTS: 10,
+    // ホームランコンテストの球速（kmh: 表示する球速の範囲）
+    HR_SPEEDS: {
+        slow:   { label: '打ちごろ', kmh: [115, 125] },
+        normal: { label: '普通',     kmh: [135, 145] },
+        fast:   { label: '速い',     kmh: [150, 160] }
+    },
+    hrSpeed: 'slow',
     // 練習・ホームランコンテストの成績
     modeStats: null,
 
@@ -185,6 +193,13 @@ const Game = {
         const btnBunt = document.getElementById('btn-bunt');
         if (btnSteal) btnSteal.addEventListener('click', () => this.handleSteal());
         if (btnBunt) btnBunt.addEventListener('click', () => this.handleBunt());
+        document.querySelectorAll('.speed-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                AudioSystem.unlock();
+                this.chooseHrSpeed(btn.dataset.speed);
+            });
+        });
         const btnQuit = document.getElementById('btn-quit');
         if (btnQuit) btnQuit.addEventListener('click', () => this.quitMode());
     },
@@ -359,11 +374,13 @@ const Game = {
             // 練習：ほとんどストライク
             isStrike = Math.random() < 0.85;
         } else if (this.mode === 'homerun') {
-            // ホームランコンテスト：打ちごろのまっすぐ（毎回ストライク、少し遅め）
+            // ホームランコンテスト：選んだ球速のまっすぐ（毎回ストライク）
+            // 届くまでの時間は球速だけで決まる（難易度の設定には左右されない）
+            const sp = this.HR_SPEEDS[this.hrSpeed] || this.HR_SPEEDS.slow;
             isStrike = true;
             pitchType = 'fastball';
-            pitchDuration = d.pitchMs * 1.1 * (0.95 + Math.random() * 0.1);
-            kmh = Math.round(115 + Math.random() * 10);
+            kmh = Math.round(sp.kmh[0] + Math.random() * (sp.kmh[1] - sp.kmh[0]));
+            pitchDuration = 990 * Math.pow(120 / kmh, 1.5);
         }
 
         const durationUsed = pitchDuration;
@@ -852,6 +869,7 @@ const Game = {
     // ===== 練習モード・ホームランコンテスト =====
 
     startBattingPractice() {
+        this.showSpeedSelect(false);
         this.isTop = false;
         this.outs = 0;
         this.resetCount();
@@ -861,9 +879,42 @@ const Game = {
         this.setControls('batting');
         this.updateUI();
         if (this.mode === 'homerun' && this.settings.crowd) AudioSystem.ouenStart();
-        this.showResult(this.mode === 'homerun'
-            ? `ホームランコンテスト ${this.HR_CONTEST_OUTS}アウトまで`
-            : '練習モード スタート');
+
+        if (this.mode === 'homerun') {
+            // 先に球速を選んでもらう
+            this.state = 'choosing';
+            this.showSpeedSelect(true);
+            this.updateUI();
+            return;
+        }
+        this.showResult('練習モード スタート');
+        this.later(() => this.startPitching(), 1600);
+    },
+
+    // 球速選択パネルの表示切り替え
+    showSpeedSelect(show) {
+        const panel = document.getElementById('speed-select');
+        const batting = document.getElementById('batting-controls');
+        const running = document.getElementById('running-controls');
+        if (panel) panel.classList.toggle('hidden', !show);
+        if (batting) batting.classList.toggle('hidden', show);
+        if (running) running.classList.toggle('hidden', show);
+        document.querySelectorAll('.speed-btn').forEach(btn => {
+            btn.classList.toggle('selected', btn.dataset.speed === this.settings.hrSpeed);
+        });
+    },
+
+    // 球速を決めてホームランコンテスト開始
+    chooseHrSpeed(speed) {
+        if (this.mode !== 'homerun' || this.state !== 'choosing' || !this.HR_SPEEDS[speed]) return;
+        this.hrSpeed = speed;
+        this.settings.hrSpeed = speed;
+        this.saveSettings();
+        this.showSpeedSelect(false);
+        this.setControls('batting');
+        this.state = 'idle';
+        this.updateUI();
+        this.showResult(`球速「${this.HR_SPEEDS[speed].label}」 ${this.HR_CONTEST_OUTS}アウトまで`);
         this.later(() => this.startPitching(), 1600);
     },
 
@@ -929,9 +980,14 @@ const Game = {
         return avg >= 1 ? '1.000' : '.' + String(Math.round(avg * 1000)).padStart(3, '0');
     },
 
-    getHrBest() {
+    // 自己ベストは球速ごとに保存（打ちごろは以前からの記録をそのまま使う）
+    hrBestKey(speed = this.hrSpeed) {
+        return speed === 'slow' ? 'baseball_hr_best' : `baseball_hr_best_${speed}`;
+    },
+
+    getHrBest(speed = this.hrSpeed) {
         try {
-            return parseInt(localStorage.getItem('baseball_hr_best') || '0', 10);
+            return parseInt(localStorage.getItem(this.hrBestKey(speed)) || '0', 10);
         } catch (e) {
             return 0;
         }
@@ -962,13 +1018,14 @@ const Game = {
             const best = this.getHrBest();
             const isRecord = st.hr > best;
             if (isRecord) {
-                try { localStorage.setItem('baseball_hr_best', String(st.hr)); } catch (e) { /* 保存できなくても続行 */ }
+                try { localStorage.setItem(this.hrBestKey(), String(st.hr)); } catch (e) { /* 保存できなくても続行 */ }
             }
             if (title) title.textContent = isRecord ? '自己ベスト更新！' : 'ホームランコンテスト終了';
             if (score) score.textContent = `${st.hr}本`;
             if (stats) {
                 stats.innerHTML = `
-                    <div class="stat-row"><span>最長飛距離: ${st.longest}m</span><span>自己ベスト: ${Math.max(best, st.hr)}本</span></div>
+                    <div class="stat-row"><span>球速: ${this.HR_SPEEDS[this.hrSpeed].label}</span><span>自己ベスト: ${Math.max(best, st.hr)}本</span></div>
+                    <div class="stat-row"><span>最長飛距離: ${st.longest}m</span><span></span></div>
                     <div class="stat-row"><span>スイング: ${st.swings}</span><span>ジャスト: ${st.just}</span></div>
                 `;
             }
@@ -1235,7 +1292,11 @@ const Game = {
             if (inningInfo) inningInfo.textContent = 'ホームランコンテスト';
             if (countInfo) countInfo.textContent = `ホームラン ${st.hr}本`;
             if (outsInfo) outsInfo.textContent = `残り ${this.HR_CONTEST_OUTS - st.outs} アウト`;
-            if (modeInfo) modeInfo.textContent = `自己ベスト ${this.getHrBest()}本`;
+            if (modeInfo) {
+                modeInfo.textContent = this.state === 'choosing'
+                    ? '球速を選んでください'
+                    : `自己ベスト ${this.getHrBest()}本（${this.HR_SPEEDS[this.hrSpeed].label}）`;
+            }
         } else {
             if (inningInfo) inningInfo.textContent = `${this.inning}回${this.isTop ? '表' : '裏'}`;
             if (countInfo) countInfo.textContent = `B${this.balls} S${this.strikes}`;

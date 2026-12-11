@@ -517,6 +517,46 @@ body {
     border-color: #ff6b00;
 }
 
+/* ホームランコンテストの球速選択 */
+#speed-select.hidden {
+    display: none;
+}
+
+.speed-title {
+    text-align: center;
+    font-size: 15px;
+    font-weight: bold;
+    margin-bottom: 12px;
+}
+
+.speed-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+.speed-buttons .speed-btn {
+    flex-direction: column;
+    gap: 4px;
+    padding: 14px 4px;
+    font-size: 16px;
+    color: white;
+    background: rgba(255, 255, 255, 0.1);
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 10px;
+}
+
+.speed-buttons .speed-btn small {
+    font-size: 11px;
+    font-weight: normal;
+    color: #ccc;
+}
+
+.speed-buttons .speed-btn.selected {
+    background: rgba(255, 107, 0, 0.45);
+    border-color: #ff6b00;
+}
+
 /* コース選択グリッド */
 #pitch-zone {
     position: relative;
