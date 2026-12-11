@@ -28,6 +28,10 @@
                     <span class="btn-icon">💫</span>
                     <span class="btn-text">ホームランコンテスト</span>
                 </button>
+                <button class="btn btn-secondary" data-action="ranking">
+                    <span class="btn-icon">📊</span>
+                    <span class="btn-text">ランキング</span>
+                </button>
                 <button class="btn btn-secondary" data-action="settings">
                     <span class="btn-icon">⚙️</span>
                     <span class="btn-text">設定</span>
@@ -156,6 +160,21 @@
     </div>
 
     <!-- 設定画面 -->
+    <!-- ランキング画面（ホームランコンテスト） -->
+    <div id="screen-ranking" class="screen">
+        <div class="screen-header">
+            <button class="btn btn-back" data-action="back">← 戻る</button>
+            <h2>ホームランコンテスト ランキング</h2>
+        </div>
+        <div class="ranking-tabs">
+            <button class="btn ranking-tab" data-speed="slow">打ちごろ</button>
+            <button class="btn ranking-tab" data-speed="normal">普通</button>
+            <button class="btn ranking-tab" data-speed="fast">速い</button>
+        </div>
+        <div id="ranking-body"></div>
+        <p class="ranking-note">記録はこの端末に保存されます（上位10件）</p>
+    </div>
+
     <div id="screen-settings" class="screen">
         <div class="screen-header">
             <button class="btn btn-back" data-action="back">← 戻る</button>

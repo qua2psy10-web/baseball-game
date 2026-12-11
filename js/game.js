@@ -200,6 +200,9 @@ const Game = {
                 this.chooseHrSpeed(btn.dataset.speed);
             });
         });
+        document.querySelectorAll('.ranking-tab').forEach(btn => {
+            btn.addEventListener('click', () => this.showRankingScreen(btn.dataset.speed));
+        });
         const btnQuit = document.getElementById('btn-quit');
         if (btnQuit) btnQuit.addEventListener('click', () => this.quitMode());
     },
@@ -986,11 +989,91 @@ const Game = {
     },
 
     getHrBest(speed = this.hrSpeed) {
+        const top = this.getRanking(speed)[0];
+        return top ? top.hr : 0;
+    },
+
+    // ===== ホームランコンテストのランキング（この端末に保存） =====
+
+    RANKING_SIZE: 10,
+
+    loadRankings() {
+        let all = {};
         try {
-            return parseInt(localStorage.getItem(this.hrBestKey(speed)) || '0', 10);
+            all = JSON.parse(localStorage.getItem('baseball_hr_ranking') || '{}') || {};
         } catch (e) {
-            return 0;
+            all = {};
         }
+        // ランキング導入前の自己ベストを1件目として引き継ぐ
+        for (const speed of Object.keys(this.HR_SPEEDS)) {
+            if (!Array.isArray(all[speed])) all[speed] = [];
+            let legacy = 0;
+            try { legacy = parseInt(localStorage.getItem(this.hrBestKey(speed)) || '0', 10); } catch (e) { /* なし */ }
+            if (legacy > 0 && !all[speed].some(r => r.legacy)) {
+                if (!all[speed].length || all[speed][0].hr < legacy) {
+                    all[speed].push({ hr: legacy, longest: 0, date: null, legacy: true });
+                }
+            }
+            all[speed].sort(this.compareRecords);
+            all[speed] = all[speed].slice(0, this.RANKING_SIZE);
+        }
+        return all;
+    },
+
+    // 本数が多い順。同じなら最長飛距離が長い順、さらに同じなら先に出した記録が上
+    compareRecords(a, b) {
+        return (b.hr - a.hr) || ((b.longest || 0) - (a.longest || 0)) || ((a.date || '') < (b.date || '') ? -1 : 1);
+    },
+
+    getRanking(speed = this.hrSpeed) {
+        return this.loadRankings()[speed] || [];
+    },
+
+    // 記録を追加して、ランキングでの順位（1〜）を返す。圏外なら 0
+    addRanking(speed, record) {
+        const all = this.loadRankings();
+        const list = all[speed];
+        list.push(record);
+        list.sort(this.compareRecords);
+        all[speed] = list.slice(0, this.RANKING_SIZE);
+        try {
+            localStorage.setItem('baseball_hr_ranking', JSON.stringify(all));
+        } catch (e) { /* 保存できなくても続行 */ }
+        return all[speed].indexOf(record) + 1;
+    },
+
+    formatRecordDate(iso) {
+        if (!iso) return '以前の記録';
+        const d = new Date(iso);
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    },
+
+    // ランキング表の HTML。highlight は強調する順位（1〜）
+    rankingTableHtml(speed, limit = this.RANKING_SIZE, highlight = 0) {
+        const list = this.getRanking(speed).slice(0, limit);
+        if (!list.length) return '<div class="ranking-empty">まだ記録がありません</div>';
+        const medals = ['🥇', '🥈', '🥉'];
+        const rows = list.map((r, i) => `
+            <tr class="${i + 1 === highlight ? 'ranking-new' : ''}">
+                <td class="rk-rank">${medals[i] || (i + 1)}</td>
+                <td class="rk-hr">${r.hr}本</td>
+                <td class="rk-long">${r.longest ? r.longest + 'm' : '―'}</td>
+                <td class="rk-date">${this.formatRecordDate(r.date)}${i + 1 === highlight ? ' <b>NEW</b>' : ''}</td>
+            </tr>`).join('');
+        return `<table class="ranking-table">
+            <thead><tr><th>順位</th><th>本数</th><th>最長</th><th>日時</th></tr></thead>
+            <tbody>${rows}</tbody></table>`;
+    },
+
+    // タイトルから開くランキング画面
+    showRankingScreen(speed = this.settings.hrSpeed || 'slow') {
+        if (!this.HR_SPEEDS[speed]) speed = 'slow';
+        document.querySelectorAll('.ranking-tab').forEach(btn => {
+            btn.classList.toggle('selected', btn.dataset.speed === speed);
+        });
+        const body = document.getElementById('ranking-body');
+        if (body) body.innerHTML = this.rankingTableHtml(speed);
     },
 
     // 練習を終える（終了ボタン）
@@ -1017,16 +1100,19 @@ const Game = {
         if (this.mode === 'homerun') {
             const best = this.getHrBest();
             const isRecord = st.hr > best;
-            if (isRecord) {
-                try { localStorage.setItem(this.hrBestKey(), String(st.hr)); } catch (e) { /* 保存できなくても続行 */ }
-            }
-            if (title) title.textContent = isRecord ? '自己ベスト更新！' : 'ホームランコンテスト終了';
+            // 1本でも打てばランキングに登録（0本は記録しない）
+            const rank = st.hr > 0
+                ? this.addRanking(this.hrSpeed, { hr: st.hr, longest: st.longest, just: st.just, swings: st.swings, date: new Date().toISOString() })
+                : 0;
+            const speedLabel = this.HR_SPEEDS[this.hrSpeed].label;
+            if (title) title.textContent = isRecord ? '自己ベスト更新！' : rank ? `ランキング ${rank}位！` : 'ホームランコンテスト終了';
             if (score) score.textContent = `${st.hr}本`;
             if (stats) {
                 stats.innerHTML = `
-                    <div class="stat-row"><span>球速: ${this.HR_SPEEDS[this.hrSpeed].label}</span><span>自己ベスト: ${Math.max(best, st.hr)}本</span></div>
-                    <div class="stat-row"><span>最長飛距離: ${st.longest}m</span><span></span></div>
+                    <div class="stat-row"><span>球速: ${speedLabel}</span><span>最長飛距離: ${st.longest}m</span></div>
                     <div class="stat-row"><span>スイング: ${st.swings}</span><span>ジャスト: ${st.just}</span></div>
+                    <div class="ranking-heading">ランキング（${speedLabel}）</div>
+                    ${this.rankingTableHtml(this.hrSpeed, 5, rank)}
                 `;
             }
         } else {

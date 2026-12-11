@@ -698,6 +698,89 @@ body {
     justify-content: center;
 }
 
+/* ランキング */
+#screen-result {
+    overflow-y: auto;
+}
+
+#screen-ranking {
+    background: linear-gradient(180deg, #1a1a2e 0%, #2a2a4e 100%);
+    padding: 20px;
+    overflow-y: auto;
+}
+
+.ranking-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 20px 0 15px;
+}
+
+.ranking-tabs .ranking-tab {
+    padding: 12px 4px;
+    font-size: 15px;
+    color: white;
+    background: rgba(255, 255, 255, 0.1);
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 10px;
+}
+
+.ranking-tabs .ranking-tab.selected {
+    background: rgba(255, 107, 0, 0.45);
+    border-color: #ff6b00;
+}
+
+.ranking-heading {
+    margin: 14px 0 8px;
+    font-weight: bold;
+}
+
+.ranking-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+.ranking-table th {
+    font-size: 11px;
+    color: #aaa;
+    font-weight: normal;
+    padding: 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.ranking-table td {
+    padding: 8px 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    text-align: center;
+}
+
+.ranking-table .rk-hr {
+    font-weight: bold;
+    font-size: 16px;
+}
+
+.ranking-table .rk-date {
+    font-size: 12px;
+    color: #ccc;
+}
+
+.ranking-table tr.ranking-new td {
+    background: rgba(255, 107, 0, 0.3);
+}
+
+.ranking-table tr.ranking-new b {
+    color: #ff9f1c;
+}
+
+.ranking-empty,
+.ranking-note {
+    text-align: center;
+    color: #aaa;
+    font-size: 13px;
+    padding: 20px 0;
+}
+
 /* 設定画面 */
 #screen-settings {
     background: linear-gradient(180deg, #1a1a2e 0%, #2a2a4e 100%);

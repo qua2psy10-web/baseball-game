@@ -44,6 +44,10 @@ const ScreenManager = {
             case 'settings':
                 this.showScreen('screen-settings');
                 break;
+            case 'ranking':
+                Game.showRankingScreen();
+                this.showScreen('screen-ranking');
+                break;
             case 'back':
                 this.showScreen('screen-title');
                 break;
