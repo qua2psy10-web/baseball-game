@@ -309,6 +309,58 @@ const AudioSystem = {
         this.voices(8, 300, 190, 0.25 + intensity * 0.3, duration, 600);
     },
 
+    // 花火の音（「ドーン」＋「パチパチ」）
+    fireworkBurst(big = false) {
+        if (!this.enabled || !this.ctx) return;
+        const ctx = this.ctx;
+        const t = ctx.currentTime;
+
+        // 低い破裂音
+        const boom = ctx.createOscillator();
+        boom.type = 'sine';
+        boom.frequency.setValueAtTime(big ? 90 : 120, t);
+        boom.frequency.exponentialRampToValueAtTime(35, t + 0.5);
+        const bg = ctx.createGain();
+        bg.gain.setValueAtTime(big ? 0.6 : 0.4, t);
+        bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+        boom.connect(bg);
+        bg.connect(this.masterGain);
+        boom.start(t);
+        boom.stop(t + 0.8);
+
+        // 空気が震える音
+        const src = this.noiseSource();
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(1800, t);
+        lp.frequency.exponentialRampToValueAtTime(200, t + 0.8);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(big ? 0.35 : 0.25, t);
+        ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+        src.connect(lp);
+        lp.connect(ng);
+        ng.connect(this.masterGain);
+        src.start(t, Math.random() * 1.5);
+        src.stop(t + 1);
+
+        // 火花のパチパチ
+        for (let i = 0; i < (big ? 40 : 22); i++) {
+            const tt = t + 0.25 + Math.random() * 1.1;
+            const c = this.noiseSource();
+            const hp = ctx.createBiquadFilter();
+            hp.type = 'highpass';
+            hp.frequency.value = 3000 + Math.random() * 3000;
+            const g = ctx.createGain();
+            g.gain.setValueAtTime(0.05 + Math.random() * 0.05, tt);
+            g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.02);
+            c.connect(hp);
+            hp.connect(g);
+            g.connect(this.masterGain);
+            c.start(tt, Math.random() * 1.5);
+            c.stop(tt + 0.03);
+        }
+    },
+
     // ===== 応援団（攻撃中に流れる太鼓・手拍子・トランペット） =====
 
     // オリジナルの短い旋律（4小節。null は休み）
