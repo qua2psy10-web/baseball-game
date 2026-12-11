@@ -1046,7 +1046,28 @@ const Game = {
         if (!iso) return '以前の記録';
         const d = new Date(iso);
         const pad = (n) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    },
+
+    escapeHtml(text) {
+        return String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    },
+
+    // 名前は前後の空白を除いて10文字まで
+    cleanName(text) {
+        return Array.from(String(text || '').replace(/\s+/g, ' ').trim()).slice(0, 10).join('');
+    },
+
+    // 登録済みの記録（date で特定）に名前を付ける。成功したら true
+    setRankingName(speed, date, name) {
+        const all = this.loadRankings();
+        const rec = (all[speed] || []).find(r => r.date === date);
+        if (!rec) return false;
+        rec.name = this.cleanName(name);
+        try {
+            localStorage.setItem('baseball_hr_ranking', JSON.stringify(all));
+        } catch (e) { return false; }
+        return true;
     },
 
     // ランキング表の HTML。highlight は強調する順位（1〜）
@@ -1057,12 +1078,13 @@ const Game = {
         const rows = list.map((r, i) => `
             <tr class="${i + 1 === highlight ? 'ranking-new' : ''}">
                 <td class="rk-rank">${medals[i] || (i + 1)}</td>
+                <td class="rk-name">${r.name ? this.escapeHtml(r.name) : '―'}</td>
                 <td class="rk-hr">${r.hr}本</td>
                 <td class="rk-long">${r.longest ? r.longest + 'm' : '―'}</td>
                 <td class="rk-date">${this.formatRecordDate(r.date)}${i + 1 === highlight ? ' <b>NEW</b>' : ''}</td>
             </tr>`).join('');
         return `<table class="ranking-table">
-            <thead><tr><th>順位</th><th>本数</th><th>最長</th><th>日時</th></tr></thead>
+            <thead><tr><th>順位</th><th>名前</th><th>本数</th><th>最長</th><th>日時</th></tr></thead>
             <tbody>${rows}</tbody></table>`;
     },
 
@@ -1074,6 +1096,32 @@ const Game = {
         });
         const body = document.getElementById('ranking-body');
         if (body) body.innerHTML = this.rankingTableHtml(speed);
+    },
+
+    // 結果画面の名前入力欄
+    bindNameEntry(speed, date, rank) {
+        const input = document.getElementById('name-input');
+        const btn = document.getElementById('btn-name-save');
+        const msg = document.getElementById('name-entry-msg');
+        if (!input || !btn) return;
+        const save = () => {
+            const name = this.cleanName(input.value);
+            input.value = name;
+            if (!this.setRankingName(speed, date, name)) {
+                if (msg) msg.textContent = '保存できませんでした';
+                return;
+            }
+            this.settings.playerName = name;
+            this.saveSettings();
+            const table = document.getElementById('result-ranking');
+            if (table) table.innerHTML = this.rankingTableHtml(speed, 5, rank);
+            if (msg) msg.textContent = name ? `「${name}」で登録しました` : '名前を消しました';
+            input.blur();
+        };
+        btn.addEventListener('click', save);
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); save(); }
+        });
     },
 
     // 練習を終える（終了ボタン）
@@ -1101,8 +1149,10 @@ const Game = {
             const best = this.getHrBest();
             const isRecord = st.hr > best;
             // 1本でも打てばランキングに登録（0本は記録しない）
+            const lastName = this.cleanName(this.settings.playerName);
+            const recordDate = new Date().toISOString();
             const rank = st.hr > 0
-                ? this.addRanking(this.hrSpeed, { hr: st.hr, longest: st.longest, just: st.just, swings: st.swings, date: new Date().toISOString() })
+                ? this.addRanking(this.hrSpeed, { name: lastName, hr: st.hr, longest: st.longest, just: st.just, swings: st.swings, date: recordDate })
                 : 0;
             const speedLabel = this.HR_SPEEDS[this.hrSpeed].label;
             if (title) title.textContent = isRecord ? '自己ベスト更新！' : rank ? `ランキング ${rank}位！` : 'ホームランコンテスト終了';
@@ -1111,9 +1161,15 @@ const Game = {
                 stats.innerHTML = `
                     <div class="stat-row"><span>球速: ${speedLabel}</span><span>最長飛距離: ${st.longest}m</span></div>
                     <div class="stat-row"><span>スイング: ${st.swings}</span><span>ジャスト: ${st.just}</span></div>
+                    ${rank ? `<div class="name-entry">
+                        <input type="text" id="name-input" maxlength="10" placeholder="名前（10文字まで）" value="${this.escapeHtml(lastName)}" autocomplete="off" enterkeyhint="done">
+                        <button class="btn" id="btn-name-save">登録</button>
+                    </div>
+                    <div class="name-entry-msg" id="name-entry-msg"></div>` : ''}
                     <div class="ranking-heading">ランキング（${speedLabel}）</div>
-                    ${this.rankingTableHtml(this.hrSpeed, 5, rank)}
+                    <div id="result-ranking">${this.rankingTableHtml(this.hrSpeed, 5, rank)}</div>
                 `;
+                if (rank) this.bindNameEntry(this.hrSpeed, recordDate, rank);
             }
         } else {
             if (title) title.textContent = '練習終了';

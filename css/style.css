@@ -881,3 +881,51 @@ body {
 .team-card:active {
     transform: scale(0.95);
 }
+/* ===== ランキングの名前入力 ===== */
+input[type="text"] {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+}
+
+.name-entry {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    align-items: center;
+    margin: 12px auto 4px;
+    max-width: 320px;
+}
+
+.name-entry input {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px; /* 16px未満だと iPhone で画面が拡大される */
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 2px solid #ffd700;
+    background: rgba(255, 255, 255, 0.95);
+    color: #222;
+    touch-action: manipulation;
+}
+
+.name-entry .btn {
+    padding: 10px 18px;
+    font-size: 16px;
+    white-space: nowrap;
+}
+
+.name-entry-msg {
+    min-height: 1.2em;
+    font-size: 13px;
+    color: #9be59b;
+    text-align: center;
+}
+
+.ranking-table .rk-name {
+    max-width: 7em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+}
