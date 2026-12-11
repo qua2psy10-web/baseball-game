@@ -237,6 +237,138 @@ const GameEngine = {
         this.updatePlayers(deltaTime);
         this.updateBall(deltaTime);
         this.updateAnimations(deltaTime);
+        this.updateFireworks(deltaTime);
+    },
+
+    // ===== 花火（ホームランの演出） =====
+    // 座標はキャンバス全体に対する割合（0〜1）
+
+    rockets: [],      // 打ち上げ中の玉
+    sparks: [],       // はじけた火花
+    pendingRockets: [],
+    onFireworkBurst: null, // はじけた瞬間に呼ぶ（音を鳴らすため）
+
+    FIREWORK_COLORS: ['#ff4d4d', '#ffd23f', '#4dd2ff', '#7dff6a', '#ff7dff', '#ffffff', '#ff9f1c'],
+
+    // count 発を少しずつずらして打ち上げる
+    launchFireworks(count = 5) {
+        const now = performance.now();
+        for (let i = 0; i < count; i++) {
+            this.pendingRockets.push({
+                at: now + i * 380 + Math.random() * 200,
+                x: 0.2 + Math.random() * 0.65,
+                peakY: 0.14 + Math.random() * 0.22,
+                color: this.FIREWORK_COLORS[Math.floor(Math.random() * this.FIREWORK_COLORS.length)],
+                big: i === count - 1 // 最後の1発は大きく
+            });
+        }
+    },
+
+    updateFireworks(deltaTime) {
+        const dt = deltaTime / 1000;
+        const now = performance.now();
+
+        // 時間が来た玉を打ち上げる
+        this.pendingRockets = this.pendingRockets.filter(r => {
+            if (now < r.at) return true;
+            this.rockets.push({ x: r.x, y: 0.75, vy: -(0.75 - r.peakY) / 0.7, peakY: r.peakY, color: r.color, big: r.big, trail: [] });
+            return false;
+        });
+
+        // 上昇
+        this.rockets = this.rockets.filter(r => {
+            r.y += r.vy * dt;
+            r.x += Math.sin(now / 90 + r.peakY * 50) * 0.0006; // 少し揺れる
+            r.trail.push({ x: r.x, y: r.y });
+            if (r.trail.length > 10) r.trail.shift();
+            if (r.y > r.peakY) return true;
+            this.burst(r);
+            return false;
+        });
+
+        // 火花（重力と空気抵抗で落ちながら消える）
+        const drag = Math.pow(0.35, dt);
+        this.sparks = this.sparks.filter(p => {
+            p.vx *= drag;
+            p.vy = p.vy * drag + 0.12 * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.life -= dt / p.maxLife;
+            return p.life > 0;
+        });
+    },
+
+    burst(r) {
+        const n = r.big ? 110 : 70;
+        const speed = r.big ? 0.42 : 0.32;
+        // 2色目を混ぜる
+        const second = this.FIREWORK_COLORS[Math.floor(Math.random() * this.FIREWORK_COLORS.length)];
+        for (let i = 0; i < n; i++) {
+            const a = (i / n) * Math.PI * 2 + Math.random() * 0.1;
+            const v = speed * (0.75 + Math.random() * 0.25);
+            this.sparks.push({
+                x: r.x, y: r.y,
+                vx: Math.cos(a) * v * (this.height / Math.max(1, this.width)),
+                vy: Math.sin(a) * v,
+                color: Math.random() < 0.75 ? r.color : second,
+                life: 1,
+                maxLife: 1.2 + Math.random() * 0.6
+            });
+        }
+        if (this.onFireworkBurst) this.onFireworkBurst(r.big);
+    },
+
+    drawFireworks() {
+        // 夜空の暗さ：花火が上がっている間はだんだん暗く、終わると明るく戻す
+        const active = this.rockets.length || this.sparks.length || this.pendingRockets.length;
+        const target = active ? 0.62 : 0;
+        this.nightLevel = (this.nightLevel || 0) + (target - (this.nightLevel || 0)) * 0.06;
+        if (this.nightLevel < 0.01 && !active) return;
+
+        const ctx = this.ctx;
+        const w = this.width;
+        const h = this.height;
+        ctx.save();
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, `rgba(5, 8, 30, ${this.nightLevel})`);
+        sky.addColorStop(1, `rgba(5, 8, 30, ${this.nightLevel * 0.55})`);
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+        ctx.globalCompositeOperation = 'lighter';
+
+        for (const r of this.rockets) {
+            ctx.strokeStyle = 'rgba(255, 220, 150, 0.6)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            r.trail.forEach((p, i) => (i ? ctx.lineTo(p.x * w, p.y * h) : ctx.moveTo(p.x * w, p.y * h)));
+            ctx.stroke();
+        }
+
+        for (const p of this.sparks) {
+            const a = Math.max(0, p.life);
+            const x = p.x * w;
+            const y = p.y * h;
+            // ぼんやりした光の輪
+            ctx.globalAlpha = a * 0.25;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(x, y, 4 + a * 5, 0, Math.PI * 2);
+            ctx.fill();
+            // 芯
+            ctx.globalAlpha = a;
+            ctx.beginPath();
+            ctx.arc(x, y, 1.5 + a * 2.2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.restore();
+    },
+
+    clearFireworks() {
+        this.nightLevel = 0;
+        this.rockets = [];
+        this.sparks = [];
+        this.pendingRockets = [];
     },
 
     // 選手 updating
@@ -421,6 +553,9 @@ const GameEngine = {
         this.drawPlayers();
         this.drawBall();
         ctx.restore();
+
+        // 花火はグラウンドの上、画面全体に描く
+        this.drawFireworks();
     },
 
     // グラウンドを描く範囲を決める（下の操作パネルに隠れないようにする）

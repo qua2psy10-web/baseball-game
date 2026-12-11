@@ -231,6 +231,8 @@ const Game = {
 
         GameEngine.init();
         GameEngine.resize();
+        GameEngine.clearFireworks();
+        GameEngine.onFireworkBurst = (big) => AudioSystem.fireworkBurst(big);
         GameEngine.initPlayers(playerTeam, cpuTeam);
         GameEngine.start();
 
@@ -524,7 +526,7 @@ const Game = {
                 this.nextPitch();
                 return;
             case 'hr':
-                AudioSystem.homeRun(); this.crowdReact('hr');
+                AudioSystem.homeRun(); this.crowdReact('hr'); this.celebrateHomeRun();
                 this.hits[side]++;
                 this.advanceRunners(side, 4);
                 this.endPlateAppearance('ホームラン！', {});
@@ -650,7 +652,7 @@ const Game = {
     checkWalkOff() {
         if (!this.isTop && this.inning >= this.settings.innings && this.score.home > this.score.away) {
             this.state = 'over';
-            this.later(() => this.endGame(true), 1800);
+            this.later(() => this.endGame(true), 3500); // 花火を見せてから結果画面へ
             return true;
         }
         return false;
@@ -823,6 +825,12 @@ const Game = {
         }
     },
 
+    // あなたのチームのホームランで花火を打ち上げる
+    celebrateHomeRun() {
+        if (this.battingSide !== 'home') return;
+        GameEngine.launchFireworks(5);
+    },
+
     // ===== 観客の反応 =====
 
     // kind: hit, hr, strikeout, out。スタンドはあなたのチームの味方
@@ -897,7 +905,7 @@ const Game = {
             if (['hr', 'triple', 'double', 'single'].includes(result.type)) st.hits++;
             if (result.type === 'hr') {
                 st.hr++;
-                AudioSystem.homeRun(); this.crowdReact('hr');
+                AudioSystem.homeRun(); this.crowdReact('hr'); this.celebrateHomeRun();
             } else if (this.mode === 'homerun') {
                 st.outs++;
             }
@@ -1005,7 +1013,7 @@ const Game = {
         } else if (pick('hr')) {
             this.hits[side]++;
             this.advanceRunners(side, 4);
-            AudioSystem.homeRun(); this.crowdReact('hr');
+            AudioSystem.homeRun(); this.crowdReact('hr'); this.celebrateHomeRun();
             this.endPlateAppearance(`${name}：ホームラン`, {});
         } else if (pick('triple')) {
             this.hits[side]++;
