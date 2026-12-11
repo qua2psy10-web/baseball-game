@@ -36,7 +36,8 @@ const Game = {
         volume: 0.7,
         difficulty: 'normal',
         innings: 9,
-        pitchMode: 'manual' // manual: 守備時は自分で投げる / auto: 相手の攻撃をおまかせで進める
+        pitchMode: 'manual', // manual: 守備時は自分で投げる / auto: 相手の攻撃をおまかせで進める
+        crowd: true          // 歓声・応援の音
     },
 
     // ゲームモード: season（試合）, practice（練習）, homerun（ホームランコンテスト）
@@ -103,6 +104,15 @@ const Game = {
             innings.value = String(this.settings.innings);
             innings.addEventListener('change', (e) => {
                 this.settings.innings = parseInt(e.target.value, 10);
+                this.saveSettings();
+            });
+        }
+
+        const crowd = document.getElementById('setting-crowd');
+        if (crowd) {
+            crowd.value = this.settings.crowd ? 'on' : 'off';
+            crowd.addEventListener('change', (e) => {
+                this.settings.crowd = e.target.value === 'on';
                 this.saveSettings();
             });
         }
@@ -224,6 +234,10 @@ const Game = {
         GameEngine.initPlayers(playerTeam, cpuTeam);
         GameEngine.start();
 
+        // 観客のざわめき（練習モードは無観客）
+        AudioSystem.crowdStop();
+        if (this.settings.crowd && this.mode !== 'practice') AudioSystem.crowdStart();
+
         this.updateUI();
         if (this.mode === 'season') {
             this.startHalfInning();
@@ -237,6 +251,7 @@ const Game = {
         this.clearTimers();
         this.state = 'over';
         GameEngine.stop();
+        AudioSystem.crowdStop();
     },
 
     // 攻撃側
@@ -255,6 +270,10 @@ const Game = {
         this.runners = { first: null, second: null, third: null };
         GameEngine.resetFielders();
         this.updateUI();
+
+        // 応援団はあなたのチームの攻撃中だけ
+        if (this.isTop || !this.settings.crowd) AudioSystem.ouenStop();
+        else AudioSystem.ouenStart();
 
         if (this.isTop && this.settings.pitchMode === 'manual') {
             this.state = 'result';
@@ -440,7 +459,7 @@ const Game = {
             AudioSystem.strike();
             this.later(() => { GameEngine.ball.visible = false; }, 300);
             if (this.strikes >= 3) {
-                AudioSystem.strikeout();
+                AudioSystem.strikeout(); this.crowdReact('strikeout');
                 this.endPlateAppearance('空振り三振！', { out: true });
             } else {
                 this.showResult('空振り');
@@ -505,32 +524,35 @@ const Game = {
                 this.nextPitch();
                 return;
             case 'hr':
-                AudioSystem.homeRun();
+                AudioSystem.homeRun(); this.crowdReact('hr');
                 this.hits[side]++;
                 this.advanceRunners(side, 4);
                 this.endPlateAppearance('ホームラン！', {});
                 return;
             case 'triple':
                 this.hits[side]++;
+                this.crowdReact('hit');
                 this.advanceRunners(side, 3);
                 this.endPlateAppearance('三塁打！', {});
                 return;
             case 'double':
                 this.hits[side]++;
+                this.crowdReact('hit');
                 this.advanceRunners(side, 2);
                 this.endPlateAppearance('二塁打！', {});
                 return;
             case 'single':
                 this.hits[side]++;
+                this.crowdReact('hit');
                 this.advanceRunners(side, 1);
                 this.endPlateAppearance('ヒット！', {});
                 return;
             case 'groundout':
-                AudioSystem.out();
+                AudioSystem.out(); this.crowdReact('out');
                 this.endPlateAppearance('内野ゴロ アウト', { out: true });
                 return;
             default:
-                AudioSystem.catchBall();
+                AudioSystem.catchBall(); this.crowdReact('out');
                 this.endPlateAppearance('フライ アウト', { out: true });
         }
     },
@@ -757,7 +779,7 @@ const Game = {
             this.strikes++;
             AudioSystem.strike();
             if (this.strikes >= 3) {
-                AudioSystem.strikeout();
+                AudioSystem.strikeout(); this.crowdReact('strikeout');
                 this.endPlateAppearance('空振り三振！', { out: true });
             } else {
                 this.showResult(`空振り（${pitch.kmh}km/h）`);
@@ -782,7 +804,7 @@ const Game = {
             this.strikes++;
             AudioSystem.strike();
             if (this.strikes >= 3) {
-                AudioSystem.strikeout();
+                AudioSystem.strikeout(); this.crowdReact('strikeout');
                 this.endPlateAppearance('見逃し三振！', { out: true });
             } else {
                 this.showResult(`ストライク（${kmh}km/h）`);
@@ -801,6 +823,24 @@ const Game = {
         }
     },
 
+    // ===== 観客の反応 =====
+
+    // kind: hit, hr, strikeout, out。スタンドはあなたのチームの味方
+    crowdReact(kind) {
+        if (!this.settings.crowd || this.mode === 'practice') return;
+        const ours = this.battingSide === 'home';
+        if (ours) {
+            if (kind === 'hr') AudioSystem.cheer(1);
+            else if (kind === 'hit') AudioSystem.cheer(0.5);
+            else if (kind === 'strikeout' && this.mode === 'season') AudioSystem.groan(0.5);
+        } else {
+            if (kind === 'hr') AudioSystem.groan(0.9);
+            else if (kind === 'hit') AudioSystem.groan(0.3);
+            else if (kind === 'strikeout') AudioSystem.cheer(0.4);
+            else if (kind === 'out') AudioSystem.cheer(0.15);
+        }
+    },
+
     // ===== 練習モード・ホームランコンテスト =====
 
     startBattingPractice() {
@@ -812,6 +852,7 @@ const Game = {
         this.state = 'idle';
         this.setControls('batting');
         this.updateUI();
+        if (this.mode === 'homerun' && this.settings.crowd) AudioSystem.ouenStart();
         this.showResult(this.mode === 'homerun'
             ? `ホームランコンテスト ${this.HR_CONTEST_OUTS}アウトまで`
             : '練習モード スタート');
@@ -856,7 +897,7 @@ const Game = {
             if (['hr', 'triple', 'double', 'single'].includes(result.type)) st.hits++;
             if (result.type === 'hr') {
                 st.hr++;
-                AudioSystem.homeRun();
+                AudioSystem.homeRun(); this.crowdReact('hr');
             } else if (this.mode === 'homerun') {
                 st.outs++;
             }
@@ -901,6 +942,7 @@ const Game = {
         this.clearTimers();
         this.state = 'over';
         GameEngine.stop();
+        AudioSystem.crowdStop();
         this.showScreen('screen-result');
 
         const st = this.modeStats;
@@ -963,25 +1005,28 @@ const Game = {
         } else if (pick('hr')) {
             this.hits[side]++;
             this.advanceRunners(side, 4);
-            AudioSystem.homeRun();
+            AudioSystem.homeRun(); this.crowdReact('hr');
             this.endPlateAppearance(`${name}：ホームラン`, {});
         } else if (pick('triple')) {
             this.hits[side]++;
+            this.crowdReact('hit');
             this.advanceRunners(side, 3);
             this.endPlateAppearance(`${name}：三塁打`, {});
         } else if (pick('double')) {
             this.hits[side]++;
+            this.crowdReact('hit');
             this.advanceRunners(side, 2);
             this.endPlateAppearance(`${name}：二塁打`, {});
         } else if (pick('single')) {
             this.hits[side]++;
+            this.crowdReact('hit');
             this.advanceRunners(side, 1);
             this.endPlateAppearance(`${name}：ヒット`, {});
         } else if (pick('strikeout')) {
-            AudioSystem.strikeout();
+            AudioSystem.strikeout(); this.crowdReact('strikeout');
             this.endPlateAppearance(`${name}：三振`, { out: true });
         } else {
-            AudioSystem.out();
+            AudioSystem.out(); this.crowdReact('out');
             this.endPlateAppearance(`${name}：凡打`, { out: true });
         }
     },
@@ -1016,6 +1061,12 @@ const Game = {
         this.clearTimers();
         this.state = 'over';
         GameEngine.stop();
+        AudioSystem.crowdStop();
+        // 最後に勝敗に応じた歓声／ため息
+        if (this.settings.crowd) {
+            if (this.score.home > this.score.away) AudioSystem.cheer(walkOff ? 1 : 0.8);
+            else if (this.score.home < this.score.away) AudioSystem.groan(0.6);
+        }
         this.showScreen('screen-result');
 
         const resultTitle = document.getElementById('result-title');
