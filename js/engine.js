@@ -236,6 +236,7 @@ const GameEngine = {
     update(deltaTime) {
         this.updatePlayers(deltaTime);
         this.updateBall(deltaTime);
+        this.updateTrotters(deltaTime);
         this.updateAnimations(deltaTime);
         this.updateFireworks(deltaTime);
     },
@@ -428,12 +429,14 @@ const GameEngine = {
             return;
         }
 
-        this.ball.x += this.ball.vx * (deltaTime / 1000);
-        this.ball.y += this.ball.vy * (deltaTime / 1000);
-        this.ball.z += this.ball.vz * (deltaTime / 1000);
+        // ホームランの打球はスローモーション
+        const dt = deltaTime * (this.ball.slow || 1);
+        this.ball.x += this.ball.vx * (dt / 1000);
+        this.ball.y += this.ball.vy * (dt / 1000);
+        this.ball.z += this.ball.vz * (dt / 1000);
 
         // 重力
-        this.ball.vz -= 9.8 * (deltaTime / 1000) * 0.5;
+        this.ball.vz -= 9.8 * (dt / 1000) * 0.5;
 
         // 地面に達したら転がって減速
         if (this.ball.z < 0) {
@@ -450,7 +453,7 @@ const GameEngine = {
 
         // 軌跡を記録
         this.ball.trail.push({ x: this.ball.x, y: this.ball.y, z: this.ball.z });
-        if (this.ball.trail.length > 20) {
+        if (this.ball.trail.length > (this.ball.slow ? 45 : 20)) {
             this.ball.trail.shift();
         }
     },
@@ -608,9 +611,10 @@ const GameEngine = {
 
             this.drawRunner(runner);
         }
+        this.trotters.forEach(t => this.drawRunner(t));
 
-        // 打者を描画
-        this.drawBatter();
+        // 打者を描画（ダイヤモンドを回っている間は打席を空ける）
+        if (!this.batterTrotting) this.drawBatter();
     },
 
     drawFielder(player) {
@@ -707,8 +711,8 @@ const GameEngine = {
 
         if (!this.ball.visible || this.ball.trail.length < 2) return;
 
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = this.ball.slow ? 'rgba(255, 230, 150, 0.75)' : 'rgba(255, 255, 255, 0.5)';
+        ctx.lineWidth = this.ball.slow ? 3 : 2;
         ctx.beginPath();
 
         for (let i = 0; i < this.ball.trail.length; i++) {
@@ -725,6 +729,17 @@ const GameEngine = {
         const p = this.ball.trail[this.ball.trail.length - 1];
         const x = p.x * w;
         const y = p.y * h - p.z * 20;
+
+        if (this.ball.slow) {
+            // スローの打球は光の尾を引く
+            const glow = ctx.createRadialGradient(x, y, 0, x, y, 18);
+            glow.addColorStop(0, 'rgba(255, 240, 180, 0.9)');
+            glow.addColorStop(1, 'rgba(255, 200, 80, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(x, y, 18, 0, Math.PI * 2);
+            ctx.fill();
+        }
 
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
@@ -751,6 +766,7 @@ const GameEngine = {
         this.ball.visible = true;
         this.ball.trail = [];
         this.ball.vx = this.ball.vy = this.ball.vz = 0;
+        this.ball.slow = 0;
         this.ball.pitch = { from, to, duration, breakX, start: performance.now() };
     },
 
@@ -758,6 +774,7 @@ const GameEngine = {
     hitBall(direction, type) {
         const home = this.basePositions.home;
         this.ball.pitch = null;
+        this.ball.slow = 0;
         this.ball.visible = true;
         this.ball.trail = [];
         this.ball.x = home.x;
@@ -783,5 +800,62 @@ const GameEngine = {
         this.ball.vx = Math.sin(angle) * profile.speed;
         this.ball.vy = -Math.cos(angle) * profile.speed;
         this.ball.vz = profile.lift;
+    },
+
+    // ホームランの打球をスローで見せる（hitBall の直後に呼ぶ）
+    slowBall(factor = 0.45) {
+        if (this.ball.visible) this.ball.slow = factor;
+    },
+
+    // ===== ホームランのダイヤモンド一周 =====
+    trotters: [],
+
+    // starts: 走り出す塁（'home' は打者）。前の走者から順に少しずつ遅れて走り出す
+    startTrot(starts, color, delay = 600) {
+        const order = ['home', 'first', 'second', 'third', 'home'];
+        const now = performance.now();
+        this.trotters = starts.map((base, i) => {
+            const from = order.indexOf(base);
+            const pos = this.basePositions[base];
+            return {
+                x: pos.x, y: pos.y, color,
+                path: order.slice(from + 1).map(b => this.basePositions[b]),
+                startAt: now + delay + i * 150,
+                speed: 0.36,
+                isBatter: base === 'home'
+            };
+        });
+    },
+
+    // 一周をすぐ終わらせる（余韻を飛ばしたとき）
+    clearTrot() {
+        this.trotters = [];
+    },
+
+    get batterTrotting() {
+        return this.trotters.some(t => t.isBatter && t.path.length);
+    },
+
+    updateTrotters(deltaTime) {
+        const now = performance.now();
+        this.trotters.forEach(t => {
+            if (now < t.startAt || !t.path.length) return;
+            let move = t.speed * (deltaTime / 1000);
+            while (move > 0 && t.path.length) {
+                const target = t.path[0];
+                const dx = target.x - t.x, dy = target.y - t.y;
+                const dist = Math.hypot(dx, dy);
+                if (dist <= move) {
+                    t.x = target.x; t.y = target.y;
+                    t.path.shift();
+                    move -= dist;
+                } else {
+                    t.x += dx / dist * move; t.y += dy / dist * move;
+                    move = 0;
+                }
+            }
+        });
+        // ホームに帰った走者は消す
+        this.trotters = this.trotters.filter(t => t.path.length);
     }
 };
