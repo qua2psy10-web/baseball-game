@@ -191,6 +191,25 @@ const Commentary = {
         this.say(lines);
     },
 
+    // 牽制の実況
+    // opts: { ours（あなたの投手が投げた）, out, base: first/second, threeOuts }
+    pickoff({ ours = true, out = false, base = 'first', threeOuts = false } = {}) {
+        const b = base === 'first' ? '一塁' : '二塁';
+        if (!out) {
+            this.say([this.pickOne([`${b}へ牽制球。`, `ピッチャー、${b}へ牽制。`]), this.pickOne(['セーフです。', '戻りました、セーフ。'])], { excited: false });
+            return;
+        }
+        if (ours) {
+            const lines = [`${b}へ牽制！`, 'タッチアウト！', '見事な牽制でランナーを刺しました！'];
+            if (threeOuts) lines.push('スリーアウト、チェンジ！');
+            this.say(lines);
+            return;
+        }
+        const lines = [`あーっと、${b}へ牽制。`, 'ランナー戻れず、タッチアウトです。'];
+        if (threeOuts) lines.push('スリーアウト、チェンジです。');
+        this.say(lines, { excited: false });
+    },
+
     // 暴投の実況
     // opts: { ours（あなたのチームの攻撃＝相手の暴投）, runs, walkOff }
     wildPitch({ ours = true, runs = 0, walkOff = false } = {}) {

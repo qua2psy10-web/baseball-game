@@ -205,6 +205,13 @@ const Game = {
             zone.appendChild(marker);
         }
 
+        const btnPickoff = document.getElementById('btn-pickoff');
+        if (btnPickoff) btnPickoff.addEventListener('click', (e) => {
+            e.stopPropagation();
+            AudioSystem.unlock();
+            this.playerPickoff();
+        });
+
         const btnSteal = document.getElementById('btn-steal');
         const btnBunt = document.getElementById('btn-bunt');
         if (btnSteal) btnSteal.addEventListener('click', () => this.handleSteal());
@@ -364,13 +371,19 @@ const Game = {
     resetCount() {
         this.balls = 0;
         this.strikes = 0;
+        this.pickoffs = 0; // この打席の牽制の回数
     },
 
     // ===== プレイヤーの打撃 =====
 
     // 投球開始（ワインドアップ）
-    startPitching() {
+    startPitching(noPickoff = false) {
         if (this.isTop || this.state === 'over') return;
+        // 相手投手の牽制（一塁か二塁に走者がいるとき。1球の前に続けては投げない）
+        if (!noPickoff && this.mode === 'season' && this.pickoffTarget() && (this.pickoffs || 0) < 3 && Math.random() < 0.12) {
+            this.cpuPickoff();
+            return;
+        }
         this.state = 'windup';
         GameEngine.resetFielders();
         GameEngine.animations.pitcher.windup = true;
@@ -719,6 +732,7 @@ const Game = {
         this.state = 'aiming';
         GameEngine.resetFielders();
         this.updateUI();
+        this.updatePickoffButton();
         const hint = document.querySelector('#pitching-controls .control-hint');
         if (hint) hint.textContent = `${this.getPitchName(this.pitchType)}：コースをタップして投球`;
     },
@@ -745,6 +759,7 @@ const Game = {
     userPitch(aimX, aimY) {
         if (!this.isTop || this.state !== 'aiming') return;
         this.state = 'userpitch';
+        this.updatePickoffButton();
 
         const type = this.pitchType;
         const prof = this.pitchProfile(type);
@@ -1428,6 +1443,75 @@ const Game = {
         const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
         this.endPlateAppearance(`${name}エラーで出塁`, {});
         return true;
+    },
+
+    // ===== 牽制 =====
+
+    // 牽制する塁（一塁を優先、なければ二塁）。なければ null
+    pickoffTarget() {
+        if (this.runners.first) return 'first';
+        if (this.runners.second && !this.runners.third) return 'second';
+        return null;
+    },
+
+    // 投球モードの「牽制する」ボタンを出すか
+    updatePickoffButton() {
+        const btn = document.getElementById('btn-pickoff');
+        if (!btn) return;
+        const show = this.mode === 'season' && this.isTop && this.state === 'aiming'
+            && !!this.pickoffTarget() && (this.pickoffs || 0) < 3;
+        btn.classList.toggle('hidden', !show);
+        if (show) btn.textContent = `${this.pickoffTarget() === 'first' ? '一塁' : '二塁'}へ牽制する（あと${3 - (this.pickoffs || 0)}回）`;
+    },
+
+    // 牽制球を投げて結果を出す。outChance はアウトになる確率。done は終わったあとに呼ぶ
+    doPickoff(outChance, done) {
+        const base = this.pickoffTarget();
+        if (!base) { done(); return; }
+        this.pickoffs = (this.pickoffs || 0) + 1;
+        this.state = 'pickoff';
+        this.updatePickoffButton();
+        const ours = this.isTop; // あなたの投手が投げた牽制
+        GameEngine.throwPitch(GameEngine.basePositions.mound, GameEngine.basePositions[base], 350);
+        this.showResult(`${base === 'first' ? '一塁' : '二塁'}へ牽制`);
+
+        this.later(() => {
+            GameEngine.ball.visible = false;
+            const out = Math.random() < outChance;
+            if (out) {
+                this.runners[base] = null;
+                this.outs++;
+                AudioSystem.out();
+                this.crowdReact('strikeout');
+            } else {
+                AudioSystem.catchBall();
+            }
+            if (this.settings.commentary) {
+                Commentary.pickoff({ ours, out, base, threeOuts: out && this.outs >= 3 });
+            }
+            this.showResult(out ? '牽制アウト！' : 'セーフ');
+            this.updateUI();
+            if (this.outs >= 3) {
+                this.state = 'result';
+                this.resetCount();
+                this.later(() => this.endHalfInning(), 1800);
+                return;
+            }
+            this.later(done, 1100);
+        }, 450);
+    },
+
+    // 相手投手の牽制（あなたの走者が狙われる）
+    cpuPickoff() {
+        this.doPickoff(0.04, () => this.startPitching(true));
+    },
+
+    // あなたの投手の牽制（投球モード）
+    playerPickoff() {
+        if (this.mode !== 'season' || !this.isTop || this.state !== 'aiming' || (this.pickoffs || 0) >= 3) return;
+        // 同じ打席で何度も投げるほど走者が警戒してアウトになりにくい
+        const chance = [0.08, 0.05, 0.03][this.pickoffs || 0];
+        this.doPickoff(chance, () => this.readyToPitch());
     },
 
     // 暴投（ボール球がそれて走者が1つずつ進む）。走者がいるときだけ。起きたら true
