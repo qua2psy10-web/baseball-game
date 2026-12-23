@@ -155,6 +155,7 @@ const Game = {
             container.addEventListener('pointerdown', (e) => {
                 if (e.target.closest('button')) return;
                 AudioSystem.unlock();
+                if (this.afterglow) { this.skipAfterglow(); return; }
                 this.handleSwing();
             });
         }
@@ -220,6 +221,8 @@ const Game = {
     clearTimers() {
         this.timers.forEach(id => clearTimeout(id));
         this.timers = [];
+        this.afterglow = null;
+        this.hideHrBanner();
         if (this.timingRaf) cancelAnimationFrame(this.timingRaf);
         this.timingRaf = null;
     },
@@ -545,12 +548,16 @@ const Game = {
                 this.showResult('ファウル');
                 this.nextPitch();
                 return;
-            case 'hr':
+            case 'hr': {
                 AudioSystem.homeRun(); this.crowdReact('hr'); this.celebrateHomeRun();
                 this.hits[side]++;
+                const starts = ['third', 'second', 'first'].filter(b => this.runners[b]).concat('home');
+                const runs = starts.length;
+                const glow = this.homeRunAfterglow(runs === 4 ? '満塁ホームラン！' : `${runs}点`, starts);
                 this.advanceRunners(side, 4);
-                this.endPlateAppearance('ホームラン！', {});
+                this.endPlateAppearance(glow ? null : 'ホームラン！', { afterglow: glow });
                 return;
+            }
             case 'triple':
                 this.hits[side]++;
                 this.crowdReact('hit');
@@ -580,17 +587,17 @@ const Game = {
     },
 
     // 打席終了。アウト追加、イニング・試合終了の判定、次の打者へ
-    endPlateAppearance(message, { out }) {
+    endPlateAppearance(message, { out, afterglow }) {
         this.state = 'result';
         if (out) this.outs++;
         this.resetCount();
-        this.showResult(message);
+        if (message) this.showResult(message);
         this.updateUI();
 
-        if (this.checkWalkOff()) return;
+        if (this.checkWalkOff(afterglow ? this.AFTERGLOW_MS + 300 : 3500)) return;
 
         const delay = this.isTop ? 1300 : 2000;
-        this.later(() => {
+        (afterglow ? (fn) => this.afterAfterglow(fn) : (fn) => this.later(fn, delay))(() => {
             if (this.outs >= 3) {
                 this.endHalfInning();
             } else if (this.isTop && this.settings.pitchMode === 'manual') {
@@ -600,7 +607,7 @@ const Game = {
             } else {
                 this.startPitching();
             }
-        }, delay);
+        });
     },
 
     // 野手を打球方向へ動かす
@@ -669,10 +676,10 @@ const Game = {
     },
 
     // サヨナラ判定（最終回以降の裏に勝ち越したら即終了）
-    checkWalkOff() {
+    checkWalkOff(delay = 3500) {
         if (!this.isTop && this.inning >= this.settings.innings && this.score.home > this.score.away) {
             this.state = 'over';
-            this.later(() => this.endGame(true), 3500); // 花火を見せてから結果画面へ
+            this.later(() => this.endGame(true), delay); // 花火を見せてから結果画面へ
             return true;
         }
         return false;
@@ -851,6 +858,63 @@ const Game = {
         GameEngine.launchFireworks(5);
     },
 
+    // ===== ホームランの余韻 =====
+    AFTERGLOW_MS: 5200,
+
+    // あなたのホームランなら打球をスローにし、ダイヤモンドを一周して大きく表示する。
+    // starts は走り出す塁（打者は 'home'）。余韻を見せたら true
+    homeRunAfterglow(sub, starts = ['home']) {
+        if (this.battingSide !== 'home') return false;
+        GameEngine.slowBall();
+        const team = this.playerTeam;
+        GameEngine.startTrot(starts, team ? team.color : '#fd5a1d');
+        this.showHrBanner(sub);
+        // 歓声のあとに拍手を長めに続ける
+        if (this.settings.crowd && this.mode !== 'practice') {
+            this.later(() => AudioSystem.applause(90, 3.2, 0.1), 1800);
+        }
+        return true;
+    },
+
+    showHrBanner(sub) {
+        const banner = document.getElementById('hr-banner');
+        if (!banner) return;
+        const subEl = banner.querySelector('.hr-banner-sub');
+        if (subEl) subEl.textContent = sub || '';
+        banner.classList.remove('hidden', 'leaving');
+        // 同じ演出を続けて見せるためアニメーションをやり直す
+        void banner.offsetWidth;
+        banner.classList.add('show');
+    },
+
+    hideHrBanner() {
+        const banner = document.getElementById('hr-banner');
+        if (banner) banner.classList.remove('show');
+        if (banner) banner.classList.add('hidden');
+    },
+
+    // 余韻のあとに次へ進む（画面をタップすると早送り）
+    afterAfterglow(fn, ms = this.AFTERGLOW_MS) {
+        const run = () => {
+            this.afterglow = null;
+            this.hideHrBanner();
+            GameEngine.clearTrot();
+            fn();
+        };
+        const id = this.later(run, ms);
+        this.afterglow = { id, run, since: performance.now() };
+    },
+
+    // タップで余韻を飛ばす（打った直後の連打で飛ばないよう少し待つ）
+    skipAfterglow() {
+        const ag = this.afterglow;
+        if (!ag || performance.now() - ag.since < 700) return;
+        clearTimeout(ag.id);
+        this.timers = this.timers.filter(t => t !== ag.id);
+        GameEngine.ball.visible = false;
+        ag.run();
+    },
+
     // ===== 観客の反応 =====
 
     // kind: hit, hr, strikeout, out。スタンドはあなたのチームの味方
@@ -941,6 +1005,7 @@ const Game = {
         const st = this.modeStats;
         const timing = st.lastTiming === 'ジャスト' ? 'ジャスト！ ' : '';
         this.state = 'result';
+        let hrGlow = false;
 
         if (!result) {
             if (this.mode === 'homerun') st.outs++;
@@ -960,11 +1025,13 @@ const Game = {
             if (result.type === 'hr') {
                 st.hr++;
                 AudioSystem.homeRun(); this.crowdReact('hr'); this.celebrateHomeRun();
+                const count = this.mode === 'homerun' ? `　${st.hr}本目` : '';
+                hrGlow = this.homeRunAfterglow(`${timing}${dist}m${count}`);
             } else if (this.mode === 'homerun') {
                 st.outs++;
             }
             const outNote = this.mode === 'homerun' && result.type !== 'hr' ? ' → アウト' : '';
-            this.showResult(`${timing}${names[result.type]}${dist ? ` ${dist}m` : ''}${outNote}`);
+            if (!hrGlow) this.showResult(`${timing}${names[result.type]}${dist ? ` ${dist}m` : ''}${outNote}`);
         }
 
         this.updateUI();
@@ -972,6 +1039,11 @@ const Game = {
         if (this.mode === 'homerun' && st.outs >= this.HR_CONTEST_OUTS) {
             this.state = 'over';
             this.later(() => this.endModeGame(), 1800);
+            return;
+        }
+        if (hrGlow) {
+            this.updateUI();
+            this.afterAfterglow(() => this.startPitching());
             return;
         }
         this.nextPracticePitch(1700);
