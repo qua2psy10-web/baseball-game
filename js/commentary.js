@@ -191,6 +191,29 @@ const Commentary = {
         this.say(lines);
     },
 
+    // エラーの実況
+    // opts: { ours（あなたのチームの攻撃＝相手のエラー）, kind: ground/fly, direction, runs, walkOff }
+    error({ ours = true, kind = 'ground', direction = null, runs = 0, walkOff = false } = {}) {
+        const fielder = kind === 'fly'
+            ? this.fieldSide(direction)
+            : direction === null || direction === undefined
+                ? this.pickOne(['ショート', 'セカンド', 'サード'])
+                : direction < -20 ? 'サード' : direction < 0 ? 'ショート' : direction < 20 ? 'セカンド' : 'ファースト';
+        const miss = kind === 'fly'
+            ? this.pickOne([`${fielder}が落球！`, `${fielder}、まさかのバンザイ！`])
+            : this.pickOne([`${fielder}がファンブル！`, `${fielder}、打球をはじいた！`, `${fielder}の送球がそれた！`]);
+        if (ours) {
+            const lines = ['あーっと！', miss, 'エラーで出塁！'];
+            if (walkOff) lines.push('サヨナラエラー！', '試合が決まりました！');
+            else if (runs > 0) lines.push(`その間にランナーがホームイン！${runs}点が入ります！`);
+            this.say(lines);
+            return;
+        }
+        const lines = [`あーっと、${miss.replace('！', '。')}`, 'エラーでランナーが出ます。'];
+        if (runs > 0) lines.push(`${runs}点を失いました。`);
+        this.say(lines, { excited: false });
+    },
+
     // 犠牲フライの実況
     // opts: { ours（あなたのチームの攻撃）, direction, walkOff }
     sacFly({ ours = true, direction = null, walkOff = false } = {}) {
