@@ -422,6 +422,17 @@ body {
     font-weight: bold;
 }
 
+.btn-pickoff {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    padding: 8px;
+}
+
+.btn-pickoff.hidden {
+    display: none;
+}
+
 .btn-action:active {
     background: rgba(255, 165, 0, 0.35);
     border-color: #ff6b00;
