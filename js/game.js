@@ -356,6 +356,7 @@ const Game = {
     // ハーフイニング開始
     startHalfInning() {
         this.outs = 0;
+        this.pushWalks = 0; // この回の押し出しの数
         this.resetCount();
         this.runners = { first: null, second: null, third: null };
         // タイブレーク：延長の回は無死一・二塁から
@@ -977,8 +978,9 @@ const Game = {
             this.balls++;
             AudioSystem.ball();
             if (this.balls >= 4) {
-                this.announceWalk(this.forceAdvance(this.battingSide));
-                this.endPlateAppearance('フォアボール', {});
+                const pushed = this.forceAdvance(this.battingSide);
+                this.announceWalk(pushed);
+                this.endPlateAppearance(pushed ? '押し出しフォアボール！' : 'フォアボール', {});
             } else {
                 if (this.tryWildPitch()) return;
                 this.showResult(`ボール（${kmh}km/h）`);
@@ -1055,8 +1057,19 @@ const Game = {
         const ours = this.battingSide === 'home'; // あなたのチームが選んだフォアボール
         const walkOff = ours && runs > 0 && this.mode === 'season' && !this.isTop
             && this.inning >= this.settings.innings && this.score.home > this.score.away;
+        // 押し出しで点が動いたときの状況（同点・勝ち越し・逆転）と、この回の押し出しの数
+        let swing = null;
+        if (runs > 0) {
+            this.pushWalks = (this.pushWalks || 0) + 1;
+            const bat = this.battingSide, other = bat === 'home' ? 'away' : 'home';
+            const lead = this.score[bat] - this.score[other], before = lead - runs;
+            if (before < 0 && lead === 0) swing = 'tie';
+            else if (before < 0 && lead > 0) swing = 'flip';
+            else if (before === 0 && lead > 0) swing = 'ahead';
+        }
         Commentary.walk({
-            ours, runs, walkOff,
+            ours, runs, walkOff, swing, pushCount: runs > 0 ? this.pushWalks : 0,
+            inning: this.inning, extra: this.inning > this.settings.innings,
             fullCount: this.strikes === 2,
             loaded: !!(this.runners.first && this.runners.second && this.runners.third)
         });
@@ -1480,8 +1493,9 @@ const Game = {
         const name = this.cpuTeam.nickname;
 
         if (pick('walk')) {
-            this.announceWalk(this.forceAdvance(side));
-            this.endPlateAppearance(`${name}：フォアボール`, {});
+            const pushed = this.forceAdvance(side);
+            this.announceWalk(pushed);
+            this.endPlateAppearance(`${name}：${pushed ? '押し出しフォアボール' : 'フォアボール'}`, {});
         } else if (pick('hr')) {
             this.hits[side]++;
             this.advanceRunners(side, 4);

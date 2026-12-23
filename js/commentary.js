@@ -126,20 +126,46 @@ const Commentary = {
 
     // フォアボールの実況
     // opts: { ours（あなたのチームが選んだ）, runs（押し出し）, walkOff, fullCount, loaded（満塁になった） }
-    walk({ ours = true, runs = 0, walkOff = false, fullCount = false, loaded = false } = {}) {
+    // 押し出しのとき：swing（'tie' 同点 / 'ahead' 勝ち越し / 'flip' 逆転）、pushCount（この回の押し出しの数）
+    walk({ ours = true, runs = 0, walkOff = false, fullCount = false, loaded = false, swing = null, pushCount = 0, inning = 9, extra = false } = {}) {
+        const repeat = pushCount >= 2 ? `この回${pushCount}つ目の押し出しです！` : null;
         if (ours) {
+            if (runs > 0) {
+                // 押し出し：満塁でフォアボールを選び、労せずに1点
+                const lines = [fullCount ? 'フルカウントから、ボール！フォアボール！' : 'ボール、フォア！'];
+                if (walkOff) {
+                    lines.push('押し出しサヨナラ！', `${extra ? `延長${inning}回、` : ''}バットを振らずに試合を決めました！`, '三塁ランナーがゆっくりとホームイン、試合終了です！');
+                } else {
+                    lines.push('押し出し！三塁ランナーがホームに歩いて帰ってきます！');
+                    if (swing === 'tie') lines.push('押し出しで同点に追いつきました！');
+                    else if (swing === 'ahead') lines.push('押し出しで勝ち越し！');
+                    else if (swing === 'flip') lines.push('押し出しで逆転です！');
+                    else lines.push(this.pickOne(['よく見ました、1点追加！', '相手投手、ストライクが入りません！']));
+                    if (repeat) lines.push(repeat, '相手投手は完全に崩れています！');
+                    else if (!swing) lines.push('満塁のまま、チャンスが続きます！');
+                }
+                this.say(lines);
+                return;
+            }
             const lines = fullCount
                 ? ['フルカウントから粘りました！', 'フォアボール！']
                 : [...this.pickOne([['フォアボール！', 'よく見ました！'], ['選びました！フォアボール！'], ['ボール、フォア！', '一塁へ歩きます！']])];
-            if (walkOff) lines.push('押し出しサヨナラ！', '試合が決まりました！');
-            else if (runs > 0) lines.push('押し出し！1点が入ります！');
-            else if (loaded) lines.push('これで満塁です！');
+            if (loaded) lines.push('これで満塁です！');
             this.say(lines);
             return;
         }
+        if (runs > 0) {
+            const lines = [fullCount ? 'フルカウントから、外れてしまいました。' : 'ストライクが入りません。', '押し出しのフォアボール、1点を失いました。'];
+            if (swing === 'tie') lines.push('押し出しで同点にされてしまいました。');
+            else if (swing === 'ahead') lines.push('押し出しで勝ち越しを許しました。');
+            else if (swing === 'flip') lines.push('押し出しで逆転を許してしまいました。');
+            if (repeat) lines.push(repeat, '立て直したいところです。');
+            else lines.push('満塁のピンチは続きます。');
+            this.say(lines, { excited: false });
+            return;
+        }
         const lines = [this.pickOne(['フォアボールを与えました。', 'ストライクが入りません。フォアボールです。'])];
-        if (runs > 0) lines.push('押し出しで1点を失いました。');
-        else if (loaded) lines.push('満塁のピンチです。');
+        if (loaded) lines.push('満塁のピンチです。');
         this.say(lines, { excited: false });
     },
 
