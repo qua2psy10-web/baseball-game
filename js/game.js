@@ -619,6 +619,7 @@ const Game = {
                 return;
             case 'groundout':
                 if (this.tryError(0.05, 'ground', result.direction)) return;
+                if (this.tryRundown(0.25)) return;
                 if (this.tryDoublePlay(0.45, result.direction)) return;
                 AudioSystem.out(); this.crowdReact('out');
                 this.endPlateAppearance('内野ゴロ アウト', { out: true });
@@ -1453,6 +1454,7 @@ const Game = {
         } else {
             // 凡打の半分ほどはゴロとみなしてダブルプレーの判定をする
             if (this.tryError(0.04, Math.random() < 0.6 ? 'ground' : 'fly')) return;
+            if (this.tryRundown(0.1)) return;
             if (this.tryDoublePlay(0.25)) return;
             if (this.trySacFly(0.3)) return;
             if (this.tryTagUp(0.2)) return;
@@ -1712,6 +1714,33 @@ const Game = {
         }
         const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
         this.endPlateAppearance(`${name}フライ アウト（タッチアップで三塁へ）`, { out: true });
+        return true;
+    },
+
+    // 挟殺プレー（内野ゴロで三塁走者が飛び出し、三本間に挟まれる）。三塁に走者がいて2アウト未満。起きたら true
+    // 80%は走者がタッチアウト、20%は送球ミスで生還。どちらも打者は一塁へ、ほかの走者は1つ進む
+    tryRundown(chance) {
+        if (this.mode !== 'season' || !this.runners.third || this.outs >= 2) return false;
+        if (Math.random() >= chance) return false;
+        const side = this.battingSide;
+        const ours = side === 'home'; // あなたのチームの走者が挟まれた
+        const out = Math.random() < 0.8;
+        const r = this.runners;
+        this.runners = { first: { name: 'Batter' }, second: r.first, third: r.second };
+        if (out) {
+            this.outs++;
+            AudioSystem.out();
+            this.crowdReact(ours ? 'strikeout' : 'out');
+        } else {
+            this.addRuns(side, 1);
+            this.crowdReact(ours ? 'hit' : 'strikeout');
+        }
+        if (this.settings.commentary) {
+            const walkOff = !out && ours && this.inning >= this.settings.innings && this.score.home > this.score.away;
+            Commentary.rundown({ ours, out, walkOff, threeOuts: this.outs >= 3 });
+        }
+        const name = ours ? '' : `${this.cpuTeam.nickname}：`;
+        this.endPlateAppearance(out ? `${name}挟殺プレーでアウト` : `${name}挟殺プレーの間に生還！`, {});
         return true;
     },
 

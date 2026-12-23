@@ -365,6 +365,31 @@ const Commentary = {
         }
     },
 
+    // 挟殺プレーの実況
+    // opts: { ours（あなたのチームの走者が挟まれた）, out, walkOff, threeOuts }
+    rundown({ ours = true, out = true, walkOff = false, threeOuts = false } = {}) {
+        if (out) {
+            if (ours) {
+                const lines = ['内野ゴロ。', 'あっと、三塁ランナーが飛び出した！', '三本間に挟まれました。', '粘りましたが、タッチアウト。'];
+                if (threeOuts) lines.push('スリーアウト、チェンジです。');
+                this.say(lines, { excited: false });
+            } else {
+                const lines = ['内野ゴロ！', '三塁ランナーが飛び出した！', '三本間で挟んだ！挟殺プレー！', '追い込んで、タッチアウト！'];
+                if (threeOuts) lines.push('スリーアウト、チェンジ！');
+                this.say(lines);
+            }
+            return;
+        }
+        if (ours) {
+            const lines = ['三塁ランナーが三本間に挟まれた！', 'あーっと、送球がそれた！', 'その間にホームイン！'];
+            if (walkOff) lines.push('挟殺プレーの間にサヨナラ！', '試合が決まりました！');
+            else lines.push('1点が入ります！');
+            this.say(lines);
+            return;
+        }
+        this.say(['三本間で挟みましたが、', '送球がそれて、ホームインを許しました。', '1点を失いました。'], { excited: false });
+    },
+
     // ダブルプレーの実況
     // opts: { ours（あなたの守備が取った）, direction（打球方向。わからなければ null）, threeOuts }
     doublePlay({ ours = true, direction = null, threeOuts = false } = {}) {
