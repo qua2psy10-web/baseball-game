@@ -191,6 +191,21 @@ const Commentary = {
         this.say(lines);
     },
 
+    // 暴投の実況
+    // opts: { ours（あなたのチームの攻撃＝相手の暴投）, runs, walkOff }
+    wildPitch({ ours = true, runs = 0, walkOff = false } = {}) {
+        if (ours) {
+            const lines = [this.pickOne(['あーっと、ワイルドピッチ！', '投球がそれた！暴投！']), 'ランナーが進みます！'];
+            if (walkOff) lines.push('三塁ランナーがホームイン！', '暴投でサヨナラ！試合が決まりました！');
+            else if (runs > 0) lines.push('三塁ランナーがホームイン！1点が入ります！');
+            this.say(lines);
+            return;
+        }
+        const lines = [this.pickOne(['あーっと、暴投です。', '投球が大きくそれました。']), 'ランナーが進みます。'];
+        if (runs > 0) lines.push('三塁ランナーが還って、1点を失いました。');
+        this.say(lines, { excited: false });
+    },
+
     // 振り逃げの実況
     // opts: { ours（あなたの打者が振り逃げ）, runs（押し出し）, walkOff }
     droppedThird({ ours = true, runs = 0, walkOff = false } = {}) {
