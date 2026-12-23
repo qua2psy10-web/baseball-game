@@ -579,19 +579,19 @@ const Game = {
             case 'triple':
                 this.hits[side]++;
                 this.crowdReact('hit');
-                this.advanceRunners(side, 3);
+                this.announceHit('triple', this.advanceRunners(side, 3), result.direction);
                 this.endPlateAppearance('三塁打！', {});
                 return;
             case 'double':
                 this.hits[side]++;
                 this.crowdReact('hit');
-                this.advanceRunners(side, 2);
+                this.announceHit('double', this.advanceRunners(side, 2), result.direction);
                 this.endPlateAppearance('二塁打！', {});
                 return;
             case 'single':
                 this.hits[side]++;
                 this.crowdReact('hit');
-                this.advanceRunners(side, 1);
+                this.announceHit('single', this.advanceRunners(side, 1), result.direction);
                 this.endPlateAppearance('ヒット！', {});
                 return;
             case 'groundout':
@@ -671,6 +671,7 @@ const Game = {
 
         this.runners = next;
         this.addRuns(side, runs);
+        return runs;
     },
 
     // 押し出し式の進塁（四球）
@@ -906,6 +907,18 @@ const Game = {
         Commentary.homeRun({ runs, distance, count, walkOff, just });
     },
 
+    // ヒットの実況。type: single/double/triple、runs: 入った点、direction: 打球方向（度）
+    announceHit(type, runs = 0, direction = null) {
+        if (!this.settings.commentary) return;
+        if (this.battingSide !== 'home') {
+            Commentary.hit({ type, runs, cpu: true });
+            return;
+        }
+        const walkOff = this.mode === 'season' && !this.isTop
+            && this.inning >= this.settings.innings && this.score.home > this.score.away;
+        Commentary.hit({ type, runs, direction, walkOff: walkOff && runs > 0 });
+    },
+
     showHrBanner(sub) {
         const banner = document.getElementById('hr-banner');
         if (!banner) return;
@@ -1053,6 +1066,10 @@ const Game = {
 
             if (result.type !== 'foul') st.atBats++;
             if (['hr', 'triple', 'double', 'single'].includes(result.type)) st.hits++;
+            // 練習ではヒットも実況する（コンテストはホームラン以外アウトなので実況しない）
+            if (this.mode === 'practice' && ['triple', 'double', 'single'].includes(result.type)) {
+                this.announceHit(result.type, 0, result.direction);
+            }
             if (result.type === 'hr') {
                 st.hr++;
                 AudioSystem.homeRun(); this.crowdReact('hr'); this.celebrateHomeRun();
@@ -1322,17 +1339,17 @@ const Game = {
         } else if (pick('triple')) {
             this.hits[side]++;
             this.crowdReact('hit');
-            this.advanceRunners(side, 3);
+            this.announceHit('triple', this.advanceRunners(side, 3));
             this.endPlateAppearance(`${name}：三塁打`, {});
         } else if (pick('double')) {
             this.hits[side]++;
             this.crowdReact('hit');
-            this.advanceRunners(side, 2);
+            this.announceHit('double', this.advanceRunners(side, 2));
             this.endPlateAppearance(`${name}：二塁打`, {});
         } else if (pick('single')) {
             this.hits[side]++;
             this.crowdReact('hit');
-            this.advanceRunners(side, 1);
+            this.announceHit('single', this.advanceRunners(side, 1));
             this.endPlateAppearance(`${name}：ヒット`, {});
         } else if (pick('strikeout')) {
             AudioSystem.strikeout(); this.crowdReact('strikeout');

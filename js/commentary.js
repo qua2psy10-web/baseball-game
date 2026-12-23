@@ -54,6 +54,49 @@ const Commentary = {
         return list[Math.floor(Math.random() * list.length)];
     },
 
+    // 打球方向（度。マイナスがレフト側）から守備位置の名前
+    fieldSide(direction) {
+        if (direction === null || direction === undefined) return this.pickOne(['レフト', 'センター', 'ライト']);
+        return direction < -15 ? 'レフト' : direction > 15 ? 'ライト' : 'センター';
+    },
+
+    // ヒットの実況
+    // opts: { type: single/double/triple, runs, direction, cpu, walkOff }
+    hit({ type = 'single', runs = 0, direction = null, cpu = false, walkOff = false } = {}) {
+        if (cpu) {
+            const lines = [{
+                single: 'ヒットを許しました。',
+                double: 'ツーベースを打たれました。',
+                triple: 'スリーベースを打たれました。'
+            }[type]];
+            if (runs > 0) lines.push(`${runs}点を失いました。`);
+            this.say(lines, { excited: false });
+            return;
+        }
+        const side = this.fieldSide(direction);
+        const lines = {
+            single: this.pickOne([
+                ['打った！', `${side}前に落ちた！ヒット！`],
+                ['うまく合わせた！', `${side}前ヒット！`],
+                [`鋭い当たり！${side}前へ抜けていく！`, 'ヒット！']
+            ]),
+            double: this.pickOne([
+                ['打った！', `${side}へ大きな当たり！`, 'ツーベースヒット！'],
+                [`${side}の頭上を越えた！`, '長打コース！ツーベース！']
+            ]),
+            triple: this.pickOne([
+                [`${side}を破った！`, 'ランナーは三塁へ！スリーベース！'],
+                ['大きい当たり！', `${side}の奥まで転がる！`, 'スリーベースヒット！']
+            ])
+        }[type] || ['ヒット！'];
+        if (walkOff) {
+            lines.push('サヨナラタイムリー！', '試合を決めました！');
+        } else if (runs > 0) {
+            lines.push(runs === 1 ? 'タイムリー！1点が入ります！' : `タイムリー！${runs}点が入ります！`);
+        }
+        this.say(lines);
+    },
+
     // ホームランの実況
     // opts: { cpu, runs, distance, count, walkOff, just }
     homeRun({ cpu = false, runs = 1, distance = 0, count = 0, walkOff = false, just = false } = {}) {
