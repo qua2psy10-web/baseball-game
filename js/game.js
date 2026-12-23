@@ -1017,13 +1017,15 @@ const Game = {
     // ホームランの実況（あなたのチームは盛り上がり、相手チームは落ち着いた声）
     announceHomeRun({ runs = 1, distance = 0, count = 0, just = false }) {
         if (!this.settings.commentary) return;
+        const season = this.mode === 'season';
+        const swing = season ? this.scoreSwing(runs) : null;
         if (this.battingSide !== 'home') {
-            Commentary.homeRun({ cpu: true });
+            Commentary.homeRun({ cpu: true, runs, swing });
             return;
         }
-        const walkOff = this.mode === 'season' && !this.isTop
+        const walkOff = season && !this.isTop
             && this.inning >= this.settings.innings && this.score.home > this.score.away;
-        Commentary.homeRun({ runs, distance, count, walkOff, just });
+        Commentary.homeRun({ runs, distance, count, walkOff, just, swing, inning: this.inning, extra: season && this.inning > this.settings.innings });
     },
 
     // ヒットの実況。type: single/double/triple、runs: 入った点、direction: 打球方向（度）
@@ -1540,9 +1542,10 @@ const Game = {
             this.hitByPitch(`${name}：`);
         } else if (pick('hr')) {
             this.hits[side]++;
+            const hrRuns = ['first', 'second', 'third'].filter(b => this.runners[b]).length + 1;
             this.advanceRunners(side, 4);
             AudioSystem.homeRun(); this.crowdReact('hr'); this.celebrateHomeRun();
-            this.announceHomeRun({});
+            this.announceHomeRun({ runs: hrRuns });
             this.endPlateAppearance(`${name}：ホームラン`, {});
         } else if (pick('triple')) {
             this.hits[side]++;
