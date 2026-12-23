@@ -365,6 +365,20 @@ const Commentary = {
         }
     },
 
+    // サヨナラ勝ちで試合が終わったときの締めの実況（プレーの実況のあとに続ける）
+    // opts: { team（あなたのチーム名）, home, away（最終スコア）, inning, extra（延長か） }
+    walkOffWin({ team = '', home = 0, away = 0, inning = 9, extra = false } = {}) {
+        const lines = [
+            '試合終了！',
+            extra ? `延長${inning}回、${team}がサヨナラ勝ち！` : `${team}、劇的なサヨナラ勝ち！`,
+            `最終スコアは、${home}対${away}！`,
+            this.pickOne(['スタンドは総立ちです！', 'ベンチから選手が飛び出してきました！', 'ホームベース付近は歓喜の輪です！']),
+            this.pickOne(['最後まで諦めない野球が実を結びました！', '見事な幕切れでした！', '球場が一つになった瞬間です！'])
+        ];
+        if (home - away === 1) lines.splice(3, 0, '1点差の接戦を制しました！');
+        this.say(lines, { queue: true });
+    },
+
     // ゲッツー崩しの実況
     // opts: { ours（あなたのチームの走者が崩した）, direction }
     breakUpDoublePlay({ ours = true, direction = null } = {}) {
