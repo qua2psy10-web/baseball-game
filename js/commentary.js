@@ -322,6 +322,23 @@ const Commentary = {
 
     // 振り逃げの実況
     // opts: { ours（あなたの打者が振り逃げ）, runs（押し出し）, walkOff }
+    // 振り逃げを試みたが、一塁でアウトになって三振（振り逃げ三振）
+    // opts: { ours（あなたのチームの打者）, outs（このアウトで何アウトか）, loaded }
+    droppedThirdOut({ ours = true, outs = 1 } = {}) {
+        const end = outs >= 3 ? 'スリーアウト、チェンジです。' : null;
+        if (ours) {
+            const lines = ['空振り三振！', 'あっと、ボールがこぼれた！バッター走ります！',
+                'しかしキャッチャーが拾って一塁へ、アウト！', '振り逃げならず、三振です。'];
+            if (end) lines.push(end);
+            this.say(lines, { excited: false });
+            return;
+        }
+        const lines = ['空振り三振！', 'ボールがこぼれて、バッターが走る！',
+            'キャッチャー落ち着いて拾って一塁へ、アウト！', this.pickOne(['振り逃げを許しません！', 'しっかり三振を取り切りました！'])];
+        if (end) lines.push('スリーアウト、チェンジ！');
+        this.say(lines);
+    },
+
     droppedThird({ ours = true, runs = 0, walkOff = false } = {}) {
         if (ours) {
             const lines = ['空振り三振！', 'あーっと、キャッチャーが後ろにそらした！', '走る走る！振り逃げ！一塁セーフ！'];
