@@ -384,6 +384,7 @@ const Game = {
             this.cpuPickoff();
             return;
         }
+        if (!noPickoff && this.tryBalk()) return;
         this.state = 'windup';
         GameEngine.resetFielders();
         GameEngine.animations.pitcher.windup = true;
@@ -760,6 +761,7 @@ const Game = {
         if (!this.isTop || this.state !== 'aiming') return;
         this.state = 'userpitch';
         this.updatePickoffButton();
+        if (this.tryBalk()) return;
 
         const type = this.pitchType;
         const prof = this.pitchProfile(type);
@@ -1512,6 +1514,32 @@ const Game = {
         // 同じ打席で何度も投げるほど走者が警戒してアウトになりにくい
         const chance = [0.08, 0.05, 0.03][this.pickoffs || 0];
         this.doPickoff(chance, () => this.readyToPitch());
+    },
+
+    // ボーク（投球動作の反則で走者が1つずつ進む）。走者がいるときだけ。起きたら true
+    tryBalk() {
+        if (this.mode !== 'season') return false;
+        const r = this.runners;
+        if (!r.first && !r.second && !r.third) return false;
+        if (Math.random() >= 0.015) return false;
+
+        const side = this.battingSide;
+        const runs = r.third ? 1 : 0;
+        this.runners = { first: null, second: r.first, third: r.second };
+        this.addRuns(side, runs);
+        GameEngine.animations.pitcher.windup = false;
+        AudioSystem.ball();
+        this.crowdReact('hit');
+        if (this.settings.commentary) {
+            const walkOff = side === 'home' && runs > 0 && this.inning >= this.settings.innings && this.score.home > this.score.away;
+            Commentary.balk({ ours: side === 'home', runs, walkOff });
+        }
+        this.showResult(runs ? 'ボーク！ 1点が入る' : 'ボーク！ 走者が進む');
+        this.updateUI();
+        if (this.checkWalkOff()) return true;
+        this.state = 'result';
+        this.later(() => (this.isTop ? this.readyToPitch() : this.startPitching(true)), 2400);
+        return true;
     },
 
     // 暴投（ボール球がそれて走者が1つずつ進む）。走者がいるときだけ。起きたら true

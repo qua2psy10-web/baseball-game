@@ -191,6 +191,21 @@ const Commentary = {
         this.say(lines);
     },
 
+    // ボークの実況
+    // opts: { ours（あなたのチームの攻撃＝相手投手のボーク）, runs, walkOff }
+    balk({ ours = true, runs = 0, walkOff = false } = {}) {
+        if (ours) {
+            const lines = ['おっと、審判が手を挙げた！', 'ボークです！', 'ランナーが1つずつ進みます！'];
+            if (walkOff) lines.push('三塁ランナーがホームイン！', 'なんとボークでサヨナラ！試合が決まりました！');
+            else if (runs > 0) lines.push('三塁ランナーがホームイン！1点が入ります！');
+            this.say(lines);
+            return;
+        }
+        const lines = ['あーっと、ボークを取られました。', 'ランナーが1つずつ進みます。'];
+        if (runs > 0) lines.push('三塁ランナーが還って、1点を失いました。');
+        this.say(lines, { excited: false });
+    },
+
     // 牽制の実況
     // opts: { ours（あなたの投手が投げた）, out, base: first/second, threeOuts }
     pickoff({ ours = true, out = false, base = 'first', threeOuts = false } = {}) {
