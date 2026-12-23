@@ -501,6 +501,7 @@ const Game = {
             AudioSystem.strike();
             this.later(() => { GameEngine.ball.visible = false; }, 300);
             if (this.strikes >= 3) {
+                if (this.tryDroppedThird()) return;
                 AudioSystem.strikeout(); this.crowdReact('strikeout');
                 this.announceStrikeout('swing');
                 this.endPlateAppearance('空振り三振！', { out: true });
@@ -833,6 +834,7 @@ const Game = {
             this.strikes++;
             AudioSystem.strike();
             if (this.strikes >= 3) {
+                if (this.tryDroppedThird()) return;
                 AudioSystem.strikeout(); this.crowdReact('strikeout');
                 this.announceStrikeout('swing');
                 this.endPlateAppearance('空振り三振！', { out: true });
@@ -1424,6 +1426,27 @@ const Game = {
         }
         const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
         this.endPlateAppearance(`${name}エラーで出塁`, {});
+        return true;
+    },
+
+    // 振り逃げ（空振り三振の球をキャッチャーがそらす）。一塁が空いているか2アウトのときだけ。起きたら true
+    // 打者は一塁へ、塁が詰まっていれば走者も押し出される。三振は記録されるがアウトにはならない
+    tryDroppedThird() {
+        if (this.mode !== 'season') return false;
+        if (this.runners.first && this.outs < 2) return false;
+        const pitch = this.currentPitch || {};
+        const breaking = ['curve', 'slider', 'forkball', 'sinker'].includes(pitch.type);
+        if (Math.random() >= (breaking ? 0.08 : 0.04)) return false;
+        const side = this.battingSide;
+        AudioSystem.strikeout();
+        const runs = this.forceAdvance(side);
+        this.crowdReact('hit');
+        if (this.settings.commentary) {
+            const walkOff = side === 'home' && runs > 0 && this.inning >= this.settings.innings && this.score.home > this.score.away;
+            Commentary.droppedThird({ ours: side === 'home', runs, walkOff });
+        }
+        const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+        this.endPlateAppearance(`${name}振り逃げ！`, {});
         return true;
     },
 
