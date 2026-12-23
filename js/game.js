@@ -38,6 +38,7 @@ const Game = {
         innings: 9,
         pitchMode: 'manual', // manual: 守備時は自分で投げる / auto: 相手の攻撃をおまかせで進める
         crowd: true,         // 歓声・応援の音
+        commentary: true,    // ホームランの実況ボイス
         hrSpeed: 'slow'      // ホームランコンテストで前回選んだ球速
     },
 
@@ -96,6 +97,7 @@ const Game = {
             volume.addEventListener('input', (e) => {
                 this.settings.volume = parseInt(e.target.value, 10) / 100;
                 AudioSystem.setVolume(this.settings.volume);
+                Commentary.volume = this.settings.volume;
                 this.saveSettings();
             });
         }
@@ -125,6 +127,17 @@ const Game = {
             });
         }
 
+        const commentary = document.getElementById('setting-commentary');
+        if (commentary) {
+            commentary.value = this.settings.commentary ? 'on' : 'off';
+            commentary.addEventListener('change', (e) => {
+                this.settings.commentary = e.target.value === 'on';
+                Commentary.enabled = this.settings.commentary;
+                if (!Commentary.enabled) Commentary.stop();
+                this.saveSettings();
+            });
+        }
+
         const pitchMode = document.getElementById('setting-pitchmode');
         if (pitchMode) {
             pitchMode.value = this.settings.pitchMode;
@@ -135,6 +148,8 @@ const Game = {
         }
 
         AudioSystem.setVolume(this.settings.volume);
+        Commentary.volume = this.settings.volume;
+        Commentary.enabled = this.settings.commentary !== false;
     },
 
     // 設定保存
@@ -230,6 +245,7 @@ const Game = {
     // ゲーム開始（画面を表示してから呼ぶこと。キャンバスの大きさが決まらないため）
     startGame(playerTeam, cpuTeam, mode = this.mode) {
         this.clearTimers();
+        Commentary.stop();
         this.mode = mode;
         this.modeStats = { swings: 0, atBats: 0, hits: 0, hr: 0, just: 0, outs: 0, longest: 0, lastTiming: '' };
 
@@ -272,6 +288,7 @@ const Game = {
     // 試合を止める（タイトルへ戻るときなど）
     stopGame() {
         this.clearTimers();
+        Commentary.stop();
         this.state = 'over';
         GameEngine.stop();
         AudioSystem.crowdStop();
@@ -555,6 +572,7 @@ const Game = {
                 const runs = starts.length;
                 const glow = this.homeRunAfterglow(runs === 4 ? '満塁ホームラン！' : `${runs}点`, starts);
                 this.advanceRunners(side, 4);
+                this.announceHomeRun({ runs });
                 this.endPlateAppearance(glow ? null : 'ホームラン！', { afterglow: glow });
                 return;
             }
@@ -876,6 +894,18 @@ const Game = {
         return true;
     },
 
+    // ホームランの実況（あなたのチームは盛り上がり、相手チームは落ち着いた声）
+    announceHomeRun({ runs = 1, distance = 0, count = 0, just = false }) {
+        if (!this.settings.commentary) return;
+        if (this.battingSide !== 'home') {
+            Commentary.homeRun({ cpu: true });
+            return;
+        }
+        const walkOff = this.mode === 'season' && !this.isTop
+            && this.inning >= this.settings.innings && this.score.home > this.score.away;
+        Commentary.homeRun({ runs, distance, count, walkOff, just });
+    },
+
     showHrBanner(sub) {
         const banner = document.getElementById('hr-banner');
         if (!banner) return;
@@ -911,6 +941,7 @@ const Game = {
         if (!ag || performance.now() - ag.since < 700) return;
         clearTimeout(ag.id);
         this.timers = this.timers.filter(t => t !== ag.id);
+        Commentary.stop();
         GameEngine.ball.visible = false;
         ag.run();
     },
@@ -1027,6 +1058,7 @@ const Game = {
                 AudioSystem.homeRun(); this.crowdReact('hr'); this.celebrateHomeRun();
                 const count = this.mode === 'homerun' ? `　${st.hr}本目` : '';
                 hrGlow = this.homeRunAfterglow(`${timing}${dist}m${count}`);
+                this.announceHomeRun({ distance: dist, count: this.mode === 'homerun' ? st.hr : 0, just: !!timing });
             } else if (this.mode === 'homerun') {
                 st.outs++;
             }
@@ -1285,6 +1317,7 @@ const Game = {
             this.hits[side]++;
             this.advanceRunners(side, 4);
             AudioSystem.homeRun(); this.crowdReact('hr'); this.celebrateHomeRun();
+            this.announceHomeRun({});
             this.endPlateAppearance(`${name}：ホームラン`, {});
         } else if (pick('triple')) {
             this.hits[side]++;

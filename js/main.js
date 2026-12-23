@@ -29,7 +29,7 @@ const ScreenManager = {
         // 投球タイプ・走塁ボタンは game.js 側で登録済み（ここで登録すると2回実行される）
 
         // iPhone などでは最初のタップまで音が出ないため、最初の操作で音声を有効化
-        document.addEventListener('pointerdown', () => AudioSystem.unlock(), { once: true });
+        document.addEventListener('pointerdown', () => { AudioSystem.unlock(); Commentary.unlock(); }, { once: true });
     },
 
     // アクション処理
@@ -140,6 +140,7 @@ const ScreenManager = {
 function initGame() {
     // サウンドシステム初期化
     AudioSystem.init();
+    Commentary.init();
 
     // ゲーム初期化
     Game.init();
