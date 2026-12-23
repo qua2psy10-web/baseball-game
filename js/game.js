@@ -1819,6 +1819,8 @@ const Game = {
         this.showScreen('screen-result');
         const won = this.score.home > this.score.away;
         const comeback = won && (this.maxDeficit || 0) > 0; // 一度でもリードされてからの勝ち
+        const shutout = won && this.score.away === 0;         // 相手を0点に抑えた勝ち
+        const noHitter = shutout && this.hits.away === 0;    // ヒットも1本も許さなかった
         if (won && this.settings.commentary) {
             const info = {
                 team: this.playerTeam.name,
@@ -1826,10 +1828,12 @@ const Game = {
                 away: this.score.away,
                 inning: this.inning,
                 extra: this.inning > this.settings.innings,
-                deficit: this.maxDeficit || 0
+                deficit: this.maxDeficit || 0,
+                shutout, noHitter
             };
             if (walkOff) Commentary.walkOffWin({ ...info, flip: !!this.walkOffFlip, comeback });
             else if (comeback) Commentary.comebackWin(info);
+            else if (shutout) Commentary.shutoutWin(info);
         }
 
         const resultTitle = document.getElementById('result-title');
@@ -1840,7 +1844,9 @@ const Game = {
             if (this.score.home > this.score.away) {
                 resultTitle.textContent = walkOff
                     ? (this.walkOffFlip ? '逆転サヨナラ勝ち！' : 'サヨナラ勝ち！')
-                    : (comeback ? '逆転勝ち！' : '勝利！');
+                    : comeback ? '逆転勝ち！'
+                    : noHitter ? 'ノーヒットノーラン！'
+                    : shutout ? '完封勝ち！' : '勝利！';
             } else if (this.score.home < this.score.away) {
                 resultTitle.textContent = '敗戦…';
             } else {

@@ -368,7 +368,7 @@ const Commentary = {
     // サヨナラ勝ちで試合が終わったときの締めの実況（プレーの実況のあとに続ける）
     // opts: { team（あなたのチーム名）, home, away（最終スコア）, inning, extra（延長か） }
     // flip: 決めた一打がリードされた状態からの逆転, comeback: 試合中に一度でもリードされていた, deficit: 最大の点差
-    walkOffWin({ team = '', home = 0, away = 0, inning = 9, extra = false, flip = false, comeback = false, deficit = 0 } = {}) {
+    walkOffWin({ team = '', home = 0, away = 0, inning = 9, extra = false, flip = false, comeback = false, deficit = 0, shutout = false, noHitter = false } = {}) {
         const kind = flip ? '逆転サヨナラ勝ち' : 'サヨナラ勝ち';
         const lines = [
             '試合終了！',
@@ -379,6 +379,29 @@ const Commentary = {
         ];
         if (home - away === 1) lines.splice(3, 0, '1点差の接戦を制しました！');
         if (comeback && deficit >= 2) lines.splice(3, 0, `最大${deficit}点のビハインドをはね返しました！`);
+        if (noHitter) lines.splice(3, 0, '投手陣はノーヒットノーラン！ヒット1本も許しませんでした！');
+        else if (shutout) lines.splice(3, 0, '投手陣も最後まで0点に抑えて、完封です！');
+        this.say(lines, { queue: true });
+    },
+
+    // 完封勝ち（相手を0点に抑えた勝ち。サヨナラ以外）で試合が終わったときの締めの実況
+    // opts: { team, home, extra, inning, noHitter（ヒットも許さなかった） }
+    shutoutWin({ team = '', home = 0, extra = false, inning = 9, noHitter = false } = {}) {
+        const lines = noHitter
+            ? [
+                '試合終了！',
+                'やりました！ノーヒットノーラン達成！',
+                `${team}投手陣、相手にヒット1本も許しませんでした！`,
+                `最終スコアは、${home}対0！`,
+                '歴史に残る快投です！'
+            ]
+            : [
+                '試合終了！',
+                extra ? `延長${inning}回、${team}が完封勝ち！` : `${team}、完封勝ち！`,
+                `最終スコアは、${home}対0！`,
+                this.pickOne(['相手打線に最後までホームを踏ませませんでした！', '最後まで1点も与えない、見事なピッチングでした！', '守り勝った試合です！']),
+                home === 1 ? '虎の子の1点を守り切りました！' : this.pickOne(['投打がかみ合った快勝です！', 'スコアボードに0が並びました！'])
+            ];
         this.say(lines, { queue: true });
     },
 
