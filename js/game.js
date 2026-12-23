@@ -638,11 +638,11 @@ const Game = {
                 this.nextPitch();
                 return;
             case 'hr': {
-                AudioSystem.homeRun(); this.crowdReact('hr'); this.celebrateHomeRun();
-                this.hits[side]++;
                 const starts = ['third', 'second', 'first'].filter(b => this.runners[b]).concat('home');
+                AudioSystem.homeRun(); this.crowdReact('hr'); this.celebrateHomeRun(starts.length);
+                this.hits[side]++;
                 const runs = starts.length;
-                const glow = this.homeRunAfterglow(runs === 4 ? '満塁ホームラン！' : `${runs}点`, starts);
+                const glow = this.homeRunAfterglow(runs === 4 ? (this.grandFinale ? 'サヨナラ満塁ホームラン！' : '満塁ホームラン！') : `${runs}点`, starts);
                 this.advanceRunners(side, 4);
                 this.announceHomeRun({ runs });
                 this.endPlateAppearance(glow ? null : 'ホームラン！', { afterglow: glow });
@@ -689,7 +689,7 @@ const Game = {
         if (message) this.showResult(message);
         this.updateUI();
 
-        if (this.checkWalkOff(afterglow ? this.AFTERGLOW_MS + 300 : 3500)) return;
+        if (this.checkWalkOff(this.grandFinale ? this.GRAND_FINALE_MS : afterglow ? this.AFTERGLOW_MS + 300 : 3500)) return;
 
         const delay = this.isTop ? 1300 : 2000;
         (afterglow ? (fn) => this.afterAfterglow(fn) : (fn) => this.later(fn, delay))(() => {
@@ -991,10 +991,16 @@ const Game = {
     },
 
     // あなたのチームのホームランで花火を打ち上げる
-    celebrateHomeRun() {
+    // runs: このホームランで入る点。サヨナラ満塁ホームランなら花火を大きく増やす
+    celebrateHomeRun(runs = 1) {
         if (this.battingSide !== 'home') return;
-        GameEngine.launchFireworks(5);
+        const walkOffSlam = runs === 4 && this.mode === 'season' && !this.isTop
+            && this.inning >= this.settings.innings && this.score.home + runs > this.score.away;
+        this.grandFinale = walkOffSlam;
+        if (walkOffSlam) GameEngine.launchGrandFinale();
+        else GameEngine.launchFireworks(5);
     },
+    GRAND_FINALE_MS: 8200, // サヨナラ満塁ホームランの花火を見せる時間
 
     // ===== ホームランの余韻 =====
     AFTERGLOW_MS: 5200,

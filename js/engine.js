@@ -251,6 +251,29 @@ const GameEngine = {
 
     FIREWORK_COLORS: ['#ff4d4d', '#ffd23f', '#4dd2ff', '#7dff6a', '#ff7dff', '#ffffff', '#ff9f1c'],
 
+    // サヨナラ満塁ホームラン用の大きな打ち上げ（約7秒）
+    // 1. 左右から交互に連発 → 2. 2発ずつ同時に → 3. 最後に大玉を一斉に
+    launchGrandFinale() {
+        const now = performance.now();
+        const color = () => this.FIREWORK_COLORS[Math.floor(Math.random() * this.FIREWORK_COLORS.length)];
+        const push = (at, x, peakY, big) => this.pendingRockets.push({ at: now + at, x, peakY, color: color(), big });
+        // 1. 左右から交互に10発
+        for (let i = 0; i < 10; i++) {
+            const left = i % 2 === 0;
+            push(i * 260, left ? 0.15 + Math.random() * 0.25 : 0.6 + Math.random() * 0.25, 0.14 + Math.random() * 0.22, false);
+        }
+        // 2. 2発ずつ同時に、4回
+        for (let i = 0; i < 4; i++) {
+            const at = 2800 + i * 450;
+            push(at, 0.2 + Math.random() * 0.2, 0.12 + Math.random() * 0.2, false);
+            push(at + 40, 0.6 + Math.random() * 0.2, 0.12 + Math.random() * 0.2, false);
+        }
+        // 3. 大玉を5発、ほぼ同時に横一列で
+        for (let i = 0; i < 5; i++) {
+            push(5000 + i * 90, 0.12 + i * 0.19, 0.12 + Math.random() * 0.1, true);
+        }
+    },
+
     // count 発を少しずつずらして打ち上げる
     launchFireworks(count = 5) {
         const now = performance.now();
