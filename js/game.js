@@ -975,6 +975,7 @@ const Game = {
                 this.nextPitch();
             }
         } else {
+            if (this.tryHitByPitch()) return;
             this.balls++;
             AudioSystem.ball();
             if (this.balls >= 4) {
@@ -1052,21 +1053,59 @@ const Game = {
     },
 
     // フォアボールの実況（走者を進めたあと、カウントを戻す前に呼ぶ）。runs は押し出しの点
+    // 死球（デッドボール）。ボール球が打者に当たる。起きたら true
+    // 自分で投げるときは大きく内に外れた球ほど当たりやすい。それ以外はボール球の一部
+    tryHitByPitch() {
+        if (this.mode !== 'season') return false;
+        const pitch = this.currentPitch || {};
+        const chance = typeof pitch.x === 'number'
+            ? (Math.abs(pitch.x) >= 2.4 ? 0.45 : 0)
+            : 0.03;
+        if (Math.random() >= chance) return false;
+        this.hitByPitch();
+        return true;
+    },
+
+    // 死球で打者を一塁へ（走者は押し出しと同じく進む）
+    hitByPitch(prefix = '') {
+        const side = this.battingSide;
+        const kmh = (!prefix && this.currentPitch && this.currentPitch.kmh) || 140;
+        AudioSystem.catchBall();
+        if (this.settings.crowd) AudioSystem.groan(0.4);
+        const runs = this.forceAdvance(side);
+        if (this.settings.commentary) {
+            const ours = side === 'home';
+            Commentary.hitByPitch({
+                ours, runs, kmh,
+                walkOff: ours && runs > 0 && !this.isTop && this.inning >= this.settings.innings && this.score.home > this.score.away,
+                swing: this.scoreSwing(runs),
+                inning: this.inning, extra: this.inning > this.settings.innings,
+                loaded: !!(this.runners.first && this.runners.second && this.runners.third)
+            });
+        }
+        const label = runs ? '押し出しデッドボール！' : 'デッドボール';
+        this.endPlateAppearance(prefix + label, {});
+    },
+
+    // 点が入ったことで試合がどう動いたか（同点 'tie'／勝ち越し 'ahead'／逆転 'flip'／null）
+    scoreSwing(runs) {
+        if (runs <= 0) return null;
+        const bat = this.battingSide, other = bat === 'home' ? 'away' : 'home';
+        const lead = this.score[bat] - this.score[other], before = lead - runs;
+        if (before < 0 && lead === 0) return 'tie';
+        if (before < 0 && lead > 0) return 'flip';
+        if (before === 0 && lead > 0) return 'ahead';
+        return null;
+    },
+
     announceWalk(runs = 0) {
         if (!this.settings.commentary) return;
         const ours = this.battingSide === 'home'; // あなたのチームが選んだフォアボール
         const walkOff = ours && runs > 0 && this.mode === 'season' && !this.isTop
             && this.inning >= this.settings.innings && this.score.home > this.score.away;
         // 押し出しで点が動いたときの状況（同点・勝ち越し・逆転）と、この回の押し出しの数
-        let swing = null;
-        if (runs > 0) {
-            this.pushWalks = (this.pushWalks || 0) + 1;
-            const bat = this.battingSide, other = bat === 'home' ? 'away' : 'home';
-            const lead = this.score[bat] - this.score[other], before = lead - runs;
-            if (before < 0 && lead === 0) swing = 'tie';
-            else if (before < 0 && lead > 0) swing = 'flip';
-            else if (before === 0 && lead > 0) swing = 'ahead';
-        }
+        if (runs > 0) this.pushWalks = (this.pushWalks || 0) + 1;
+        const swing = this.scoreSwing(runs);
         Commentary.walk({
             ours, runs, walkOff, swing, pushCount: runs > 0 ? this.pushWalks : 0,
             inning: this.inning, extra: this.inning > this.settings.innings,
@@ -1480,6 +1519,7 @@ const Game = {
         const k = this.diff.cpuPower;
         const p = {
             walk: 0.08 * (bat.eye / 75),
+            hbp: 0.01,
             hr: 0.035 * (bat.power / 75) * k,
             triple: 0.008 * k,
             double: 0.05 * k,
@@ -1496,6 +1536,8 @@ const Game = {
             const pushed = this.forceAdvance(side);
             this.announceWalk(pushed);
             this.endPlateAppearance(`${name}：${pushed ? '押し出しフォアボール' : 'フォアボール'}`, {});
+        } else if (pick('hbp')) {
+            this.hitByPitch(`${name}：`);
         } else if (pick('hr')) {
             this.hits[side]++;
             this.advanceRunners(side, 4);

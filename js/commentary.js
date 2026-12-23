@@ -126,6 +126,42 @@ const Commentary = {
 
     // フォアボールの実況
     // opts: { ours（あなたのチームが選んだ）, runs（押し出し）, walkOff, fullCount, loaded（満塁になった） }
+    // 死球（デッドボール）の実況
+    // opts: { ours（あなたのチームの打者に当たった）, runs（押し出しの点）, walkOff, swing, kmh, inning, extra, loaded }
+    hitByPitch({ ours = true, runs = 0, walkOff = false, swing = null, kmh = 140, inning = 9, extra = false, loaded = false } = {}) {
+        const fast = kmh >= 145;
+        if (ours) {
+            const lines = [
+                this.pickOne(['あっと、当たりました！デッドボール！', '危ない！体に当たりました！デッドボールです！']),
+                fast ? `${kmh}キロの速球、これは痛い！` : this.pickOne(['打者、顔をしかめています。', '痛そうです。'])
+            ];
+            if (walkOff) {
+                lines.push('押し出しデッドボールでサヨナラ！', `${extra ? `延長${inning}回、` : ''}まさかの幕切れです！`);
+            } else if (runs > 0) {
+                lines.push('押し出しで1点が入ります！');
+                if (swing === 'tie') lines.push('デッドボールで同点です！');
+                else if (swing === 'ahead') lines.push('デッドボールで勝ち越し！');
+                else if (swing === 'flip') lines.push('デッドボールで逆転です！');
+            } else {
+                lines.push(this.pickOne(['それでも打者は一塁へ歩きます。', '打者は大丈夫そうです、一塁へ。']));
+                if (loaded) lines.push('これで満塁です！');
+            }
+            this.say(lines);
+            return;
+        }
+        const lines = [
+            this.pickOne(['あっと、すっぽ抜けた！デッドボールです。', '内角を攻めた球が当たってしまいました。デッドボール。']),
+            'ピッチャー、帽子を取って謝っています。'
+        ];
+        if (runs > 0) {
+            lines.push('押し出しで1点を失いました。');
+            if (swing === 'tie') lines.push('同点にされてしまいました。');
+            else if (swing === 'ahead') lines.push('勝ち越しを許しました。');
+            else if (swing === 'flip') lines.push('逆転を許してしまいました。');
+        } else if (loaded) lines.push('満塁のピンチです。');
+        this.say(lines, { excited: false });
+    },
+
     // 押し出しのとき：swing（'tie' 同点 / 'ahead' 勝ち越し / 'flip' 逆転）、pushCount（この回の押し出しの数）
     walk({ ours = true, runs = 0, walkOff = false, fullCount = false, loaded = false, swing = null, pushCount = 0, inning = 9, extra = false } = {}) {
         const repeat = pushCount >= 2 ? `この回${pushCount}つ目の押し出しです！` : null;
