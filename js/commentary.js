@@ -385,6 +385,31 @@ const Commentary = {
         this.say(lines, { queue: true });
     },
 
+    // コールドゲームで試合が終わったときの締めの実況
+    // opts: { won（あなたのチームの勝ち）, team, home, away, inning, shutout, comeback }
+    // topOnly: 表の攻撃が終わった時点で決まった（裏の攻撃はなし）
+    calledGame({ won = true, team = '', home = 0, away = 0, inning = 5, shutout = false, comeback = false, topOnly = false } = {}) {
+        const when = `${inning}回${topOnly ? '表' : ''}終了`;
+        if (won) {
+            const lines = [
+                `${when}、ここで試合終了！`,
+                `${home}対${away}、${team}のコールド勝ちです！`,
+                this.pickOne(['打線が爆発しました！', '打って打って打ちまくりました！', '猛攻で試合を決めました！'])
+            ];
+            if (comeback) lines.push('リードを許してからの大逆転、そしてコールド勝ちです！');
+            if (shutout) lines.push('投げても相手を0点に抑える、完璧な試合運びでした！');
+            lines.push('圧勝です！');
+            this.say(lines, { queue: true });
+            return;
+        }
+        this.say([
+            `${when}、ここで試合終了です。`,
+            `${away}対${home}、コールド負けとなりました。`,
+            '相手打線の勢いを止められませんでした。',
+            '次の試合で巻き返しましょう。'
+        ], { excited: false, queue: true });
+    },
+
     // 完封勝ち（相手を0点に抑えた勝ち。サヨナラ以外）で試合が終わったときの締めの実況
     // opts: { team, home, extra, inning, noHitter（ヒットも許さなかった） }
     shutoutWin({ team = '', home = 0, extra = false, inning = 9, noHitter = false, perfect = false, retired = 27 } = {}) {

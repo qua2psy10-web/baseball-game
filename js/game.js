@@ -39,6 +39,7 @@ const Game = {
         pitchMode: 'manual', // manual: 守備時は自分で投げる / auto: 相手の攻撃をおまかせで進める
         crowd: true,         // 歓声・応援の音
         commentary: true,    // ホームランの実況ボイス
+        calledGame: true,    // コールドゲーム（10点差）
         hrSpeed: 'slow'      // ホームランコンテストで前回選んだ球速
     },
 
@@ -134,6 +135,15 @@ const Game = {
                 this.settings.commentary = e.target.value === 'on';
                 Commentary.enabled = this.settings.commentary;
                 if (!Commentary.enabled) Commentary.stop();
+                this.saveSettings();
+            });
+        }
+
+        const called = document.getElementById('setting-called');
+        if (called) {
+            called.value = this.settings.calledGame === false ? 'off' : 'on';
+            called.addEventListener('change', (e) => {
+                this.settings.calledGame = e.target.value === 'on';
                 this.saveSettings();
             });
         }
@@ -1783,8 +1793,26 @@ const Game = {
 
     // ===== イニング・試合の進行 =====
 
+    // コールドゲームになる回（この回の攻撃が終わった時点から判定）
+    get calledInning() {
+        return { 3: 2, 5: 3, 9: 5 }[this.settings.innings] || Math.ceil(this.settings.innings * 0.55);
+    },
+
+    // コールドゲームの判定。表の終わりはホームの10点リード、裏の終わりはどちらかの10点リード
+    checkCalledGame() {
+        if (this.mode !== 'season' || this.settings.calledGame === false) return false;
+        if (this.inning < this.calledInning || this.inning >= this.settings.innings) return false;
+        const diff = this.score.home - this.score.away;
+        if (this.isTop ? diff >= 10 : Math.abs(diff) >= 10) {
+            this.endGame(false, true);
+            return true;
+        }
+        return false;
+    },
+
     endHalfInning() {
         const last = this.settings.innings;
+        if (this.checkCalledGame()) return;
 
         if (this.isTop) {
             // 最終回の表が終わってホームがリードしていれば裏は行わない
@@ -1807,7 +1835,7 @@ const Game = {
     },
 
     // ゲーム終了
-    endGame(walkOff) {
+    endGame(walkOff, called = false) {
         this.clearTimers();
         this.state = 'over';
         GameEngine.stop();
@@ -1834,9 +1862,12 @@ const Game = {
                 shutout, noHitter, perfect,
                 retired: this.inning * 3
             };
-            if (walkOff) Commentary.walkOffWin({ ...info, flip: !!this.walkOffFlip, comeback });
+            if (called) Commentary.calledGame({ ...info, won: true, comeback, topOnly: this.isTop });
+            else if (walkOff) Commentary.walkOffWin({ ...info, flip: !!this.walkOffFlip, comeback });
             else if (comeback) Commentary.comebackWin(info);
             else if (shutout) Commentary.shutoutWin(info);
+        } else if (called && this.settings.commentary) {
+            Commentary.calledGame({ won: false, home: this.score.home, away: this.score.away, inning: this.inning, topOnly: this.isTop });
         }
 
         const resultTitle = document.getElementById('result-title');
@@ -1845,14 +1876,14 @@ const Game = {
 
         if (resultTitle) {
             if (this.score.home > this.score.away) {
-                resultTitle.textContent = walkOff
+                resultTitle.textContent = called ? 'コールド勝ち！' : walkOff
                     ? (this.walkOffFlip ? '逆転サヨナラ勝ち！' : 'サヨナラ勝ち！')
                     : comeback ? '逆転勝ち！'
                     : perfect ? '完全試合！'
                     : noHitter ? 'ノーヒットノーラン！'
                     : shutout ? '完封勝ち！' : '勝利！';
             } else if (this.score.home < this.score.away) {
-                resultTitle.textContent = '敗戦…';
+                resultTitle.textContent = called ? 'コールド負け…' : '敗戦…';
             } else {
                 resultTitle.textContent = '引き分け';
             }
