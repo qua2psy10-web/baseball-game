@@ -875,6 +875,7 @@ const Game = {
                 this.announceWalk(this.forceAdvance(this.battingSide));
                 this.endPlateAppearance('フォアボール', {});
             } else {
+                if (this.tryWildPitch()) return;
                 this.showResult(`ボール（${kmh}km/h）`);
                 this.nextPitch();
             }
@@ -1426,6 +1427,32 @@ const Game = {
         }
         const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
         this.endPlateAppearance(`${name}エラーで出塁`, {});
+        return true;
+    },
+
+    // 暴投（ボール球がそれて走者が1つずつ進む）。走者がいるときだけ。起きたら true
+    tryWildPitch() {
+        if (this.mode !== 'season') return false;
+        const r = this.runners;
+        if (!r.first && !r.second && !r.third) return false;
+        const pitch = this.currentPitch || {};
+        const breaking = ['curve', 'slider', 'forkball', 'sinker'].includes(pitch.type);
+        if (Math.random() >= (breaking ? 0.06 : 0.03)) return false;
+
+        const side = this.battingSide;
+        const runs = r.third ? 1 : 0;
+        this.runners = { first: null, second: r.first, third: r.second };
+        this.addRuns(side, runs);
+        this.crowdReact('hit');
+        if (this.settings.commentary) {
+            const walkOff = side === 'home' && runs > 0 && this.inning >= this.settings.innings && this.score.home > this.score.away;
+            Commentary.wildPitch({ ours: side === 'home', runs, walkOff });
+        }
+        this.showResult(runs ? '暴投！ 1点が入る' : '暴投！ 走者が進む');
+        this.updateUI();
+        if (this.checkWalkOff()) return true;
+        this.state = 'result';
+        this.later(() => (this.isTop ? this.readyToPitch() : this.startPitching()), 2200);
         return true;
     },
 
