@@ -628,6 +628,7 @@ const Game = {
             default:
                 if (result.type === 'flyout' && this.tryError(0.03, 'fly', result.direction)) return;
                 if (result.type === 'flyout' && this.trySacFly(0.6, result.direction)) return;
+                if (result.type === 'flyout' && this.tryTagUp(0.45, result.direction)) return;
                 AudioSystem.catchBall(); this.crowdReact('out');
                 this.endPlateAppearance('フライ アウト', { out: true });
         }
@@ -1432,6 +1433,7 @@ const Game = {
             if (this.tryError(0.04, Math.random() < 0.6 ? 'ground' : 'fly')) return;
             if (this.tryDoublePlay(0.25)) return;
             if (this.trySacFly(0.3)) return;
+            if (this.tryTagUp(0.2)) return;
             AudioSystem.out(); this.crowdReact('out');
             this.endPlateAppearance(`${name}：凡打`, { out: true });
         }
@@ -1651,6 +1653,17 @@ const Game = {
         if (Math.random() >= chance) return false;
         const side = this.battingSide;
         this.runners.third = null;
+        // 15%でホームへの送球が間に合ってタッチアウト（打者と走者のダブルプレー）
+        if (Math.random() < 0.15) {
+            this.outs++; // 走者（打者のアウトは endPlateAppearance で数える）
+            AudioSystem.out(); this.crowdReact('strikeout');
+            if (this.settings.commentary) {
+                Commentary.tagUp({ ours: side === 'home', base: 'home', out: true, direction, threeOuts: this.outs + 1 >= 3 });
+            }
+            const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+            this.endPlateAppearance(`${name}タッチアップ ホームでアウト`, { out: true });
+            return true;
+        }
         AudioSystem.catchBall();
         this.addRuns(side, 1);
         this.crowdReact('hit');
@@ -1660,6 +1673,23 @@ const Game = {
         }
         const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
         this.endPlateAppearance(`${name}犠牲フライ！`, { out: true });
+        return true;
+    },
+
+    // タッチアップで二塁走者が三塁へ（三塁が空いていて2アウト未満の外野フライ）。起きたら true
+    tryTagUp(chance, direction = null) {
+        if (this.mode !== 'season' || !this.runners.second || this.runners.third || this.outs >= 2) return false;
+        if (Math.random() >= chance) return false;
+        const side = this.battingSide;
+        this.runners.third = this.runners.second;
+        this.runners.second = null;
+        AudioSystem.catchBall();
+        this.crowdReact(side === 'home' ? 'hit' : 'out');
+        if (this.settings.commentary) {
+            Commentary.tagUp({ ours: side === 'home', base: 'third', out: false, direction });
+        }
+        const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+        this.endPlateAppearance(`${name}フライ アウト（タッチアップで三塁へ）`, { out: true });
         return true;
     },
 
