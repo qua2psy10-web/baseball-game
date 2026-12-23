@@ -642,7 +642,7 @@ const Game = {
                 AudioSystem.homeRun(); this.crowdReact('hr'); this.celebrateHomeRun(starts.length);
                 this.hits[side]++;
                 const runs = starts.length;
-                const glow = this.homeRunAfterglow(runs === 4 ? (this.grandFinale ? 'サヨナラ満塁ホームラン！' : '満塁ホームラン！') : `${runs}点`, starts);
+                const glow = this.homeRunAfterglow(runs === 4 ? (this.grandFinale ? 'サヨナラ満塁ホームラン！' : '満塁ホームラン！') : this.grandFinale ? 'サヨナラホームラン！' : `${runs}点`, starts);
                 this.advanceRunners(side, 4);
                 this.announceHomeRun({ runs });
                 this.endPlateAppearance(glow ? null : 'ホームラン！', { afterglow: glow });
@@ -689,7 +689,7 @@ const Game = {
         if (message) this.showResult(message);
         this.updateUI();
 
-        if (this.checkWalkOff(this.grandFinale ? this.GRAND_FINALE_MS : afterglow ? this.AFTERGLOW_MS + 300 : 3500)) return;
+        if (this.checkWalkOff(this.grandFinale ? Math.max(this.grandFinale, this.AFTERGLOW_MS + 300) : afterglow ? this.AFTERGLOW_MS + 300 : 3500)) return;
 
         const delay = this.isTop ? 1300 : 2000;
         (afterglow ? (fn) => this.afterAfterglow(fn) : (fn) => this.later(fn, delay))(() => {
@@ -991,16 +991,17 @@ const Game = {
     },
 
     // あなたのチームのホームランで花火を打ち上げる
-    // runs: このホームランで入る点。サヨナラ満塁ホームランなら花火を大きく増やす
+    // runs: このホームランで入る点。サヨナラなら花火を増やし、サヨナラ満塁ならさらに増やす
     celebrateHomeRun(runs = 1) {
+        this.grandFinale = false;
         if (this.battingSide !== 'home') return;
-        const walkOffSlam = runs === 4 && this.mode === 'season' && !this.isTop
+        const walkOff = this.mode === 'season' && !this.isTop
             && this.inning >= this.settings.innings && this.score.home + runs > this.score.away;
-        this.grandFinale = walkOffSlam;
-        if (walkOffSlam) GameEngine.launchGrandFinale();
-        else GameEngine.launchFireworks(5);
+        if (!walkOff) { GameEngine.launchFireworks(5); return; }
+        // 花火が打ち上げ終わってから、火花が消えるまで待って結果画面へ
+        const ms = runs === 4 ? GameEngine.launchGrandFinale() : GameEngine.launchWalkOffFireworks();
+        this.grandFinale = ms + 2700;
     },
-    GRAND_FINALE_MS: 8200, // サヨナラ満塁ホームランの花火を見せる時間
 
     // ===== ホームランの余韻 =====
     AFTERGLOW_MS: 5200,
