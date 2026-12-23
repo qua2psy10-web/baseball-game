@@ -40,6 +40,7 @@ const Game = {
         crowd: true,         // 歓声・応援の音
         commentary: true,    // ホームランの実況ボイス
         calledGame: true,    // コールドゲーム（10点差）
+        extraInnings: true,  // 同点なら延長戦（最大3イニング）
         hrSpeed: 'slow'      // ホームランコンテストで前回選んだ球速
     },
 
@@ -135,6 +136,15 @@ const Game = {
                 this.settings.commentary = e.target.value === 'on';
                 Commentary.enabled = this.settings.commentary;
                 if (!Commentary.enabled) Commentary.stop();
+                this.saveSettings();
+            });
+        }
+
+        const extra = document.getElementById('setting-extra');
+        if (extra) {
+            extra.value = this.settings.extraInnings === false ? 'off' : 'on';
+            extra.addEventListener('change', (e) => {
+                this.settings.extraInnings = e.target.value === 'on';
                 this.saveSettings();
             });
         }
@@ -346,17 +356,17 @@ const Game = {
         if (this.isTop && this.settings.pitchMode === 'manual') {
             this.state = 'result';
             this.setControls('pitching');
-            this.showResult(`${this.inning}回表 守備（あなたが投げます）`);
+            this.showResult(`${this.extraLabel}${this.inning}回表 守備（あなたが投げます）`);
             this.later(() => this.readyToPitch(), 1600);
         } else if (this.isTop) {
             this.state = 'cpu';
             this.setControls('cpu');
-            this.showResult(`${this.inning}回表 ${this.cpuTeam.nickname}の攻撃`);
+            this.showResult(`${this.extraLabel}${this.inning}回表 ${this.cpuTeam.nickname}の攻撃`);
             this.later(() => this.cpuAtBat(), 1600);
         } else {
             this.state = 'idle';
             this.setControls('batting');
-            this.showResult(`${this.inning}回裏 あなたの攻撃`);
+            this.showResult(`${this.extraLabel}${this.inning}回裏 あなたの攻撃`);
             this.later(() => this.startPitching(), 1600);
         }
     },
@@ -1793,6 +1803,16 @@ const Game = {
 
     // ===== イニング・試合の進行 =====
 
+    // 延長の回なら「延長」（回の表示につける）
+    get extraLabel() {
+        return this.mode === 'season' && this.inning > this.settings.innings ? '延長' : '';
+    },
+
+    // 延長戦の最後の回（規定の回＋3）
+    get maxInning() {
+        return this.settings.innings + 3;
+    },
+
     // コールドゲームになる回（この回の攻撃が終わった時点から判定）
     get calledInning() {
         return { 3: 2, 5: 3, 9: 5 }[this.settings.innings] || Math.ceil(this.settings.innings * 0.55);
@@ -1823,7 +1843,20 @@ const Game = {
             this.isTop = false;
         } else {
             if (this.inning >= last) {
-                this.endGame(false);
+                // 同点なら延長戦（試合モードで設定がありのとき、最大3イニング）
+                const canExtend = this.mode === 'season' && this.settings.extraInnings !== false
+                    && this.score.home === this.score.away && this.inning < this.maxInning;
+                if (!canExtend) {
+                    this.endGame(false);
+                    return;
+                }
+                this.isTop = true;
+                this.inning++;
+                if (this.settings.commentary) {
+                    Commentary.extraInnings({ inning: this.inning, first: this.inning === last + 1, final: this.inning === this.maxInning });
+                }
+                this.showResult(this.inning === last + 1 ? '同点！ 延長戦へ' : `延長${this.inning}回へ`);
+                this.later(() => this.startHalfInning(), 2600);
                 return;
             }
             this.isTop = true;
@@ -1866,6 +1899,8 @@ const Game = {
             else if (walkOff) Commentary.walkOffWin({ ...info, flip: !!this.walkOffFlip, comeback });
             else if (comeback) Commentary.comebackWin(info);
             else if (shutout) Commentary.shutoutWin(info);
+        } else if (this.score.home === this.score.away && this.mode === 'season' && this.settings.commentary) {
+            Commentary.drawGame({ inning: this.inning, extra: this.inning > this.settings.innings });
         } else if (called && this.settings.commentary) {
             Commentary.calledGame({ won: false, home: this.score.home, away: this.score.away, inning: this.inning, topOnly: this.isTop });
         }

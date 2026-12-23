@@ -385,6 +385,25 @@ const Commentary = {
         this.say(lines, { queue: true });
     },
 
+    // 延長戦に入るときの実況（プレーの実況のあとに続ける）
+    // opts: { inning（これから始まる回）, first（延長に入る最初の回）, final（最後の回） }
+    extraInnings({ inning = 10, first = true, final = false } = {}) {
+        const lines = first
+            ? ['同点のまま、試合は延長戦に突入します！', `延長${inning}回表、さあ、ここからが勝負です！`]
+            : [`延長${inning}回に入ります。`, this.pickOne(['まだ決着がつきません！', '両チーム、一歩も譲りません！'])];
+        if (final) lines.push(`この${inning}回が最後のイニングです！`);
+        this.say(lines, { queue: true });
+    },
+
+    // 引き分けで試合が終わったときの締めの実況
+    // opts: { inning, extra（延長戦をしたか） }
+    drawGame({ inning = 9, extra = false } = {}) {
+        const lines = extra
+            ? ['試合終了。', `延長${inning}回、決着はつかず、引き分けです。`, '両チーム譲らない熱戦でした。']
+            : ['試合終了。', `${inning}回を終わって同点、引き分けです。`];
+        this.say(lines, { excited: false, queue: true });
+    },
+
     // コールドゲームで試合が終わったときの締めの実況
     // opts: { won（あなたのチームの勝ち）, team, home, away, inning, shutout, comeback }
     // topOnly: 表の攻撃が終わった時点で決まった（裏の攻撃はなし）
