@@ -687,6 +687,7 @@ const Game = {
         }
         this.runners.first = { name: 'Batter' };
         this.addRuns(side, runs);
+        return runs;
     },
 
     addRuns(side, runs) {
@@ -865,7 +866,7 @@ const Game = {
             this.balls++;
             AudioSystem.ball();
             if (this.balls >= 4) {
-                this.forceAdvance(this.battingSide);
+                this.announceWalk(this.forceAdvance(this.battingSide));
                 this.endPlateAppearance('フォアボール', {});
             } else {
                 this.showResult(`ボール（${kmh}km/h）`);
@@ -933,6 +934,19 @@ const Game = {
             kmh: pitch ? pitch.kmh : 0,
             pitchName: pitch && pitch.type ? this.getPitchName(pitch.type) : '',
             threeOuts: this.outs + 1 >= 3
+        });
+    },
+
+    // フォアボールの実況（走者を進めたあと、カウントを戻す前に呼ぶ）。runs は押し出しの点
+    announceWalk(runs = 0) {
+        if (!this.settings.commentary) return;
+        const ours = this.battingSide === 'home'; // あなたのチームが選んだフォアボール
+        const walkOff = ours && runs > 0 && this.mode === 'season' && !this.isTop
+            && this.inning >= this.settings.innings && this.score.home > this.score.away;
+        Commentary.walk({
+            ours, runs, walkOff,
+            fullCount: this.strikes === 2,
+            loaded: !!(this.runners.first && this.runners.second && this.runners.third)
         });
     },
 
@@ -1345,7 +1359,7 @@ const Game = {
         const name = this.cpuTeam.nickname;
 
         if (pick('walk')) {
-            this.forceAdvance(side);
+            this.announceWalk(this.forceAdvance(side));
             this.endPlateAppearance(`${name}：フォアボール`, {});
         } else if (pick('hr')) {
             this.hits[side]++;
