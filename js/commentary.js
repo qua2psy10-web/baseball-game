@@ -191,6 +191,24 @@ const Commentary = {
         this.say(lines);
     },
 
+    // 犠牲フライの実況
+    // opts: { ours（あなたのチームの攻撃）, direction, walkOff }
+    sacFly({ ours = true, direction = null, walkOff = false } = {}) {
+        const side = this.fieldSide(direction);
+        if (ours) {
+            const lines = [
+                this.pickOne(['打ち上げた！', `${side}へ高いフライ！`]),
+                `${side}が捕って、三塁ランナーがタッチアップ！`,
+                'ホームイン！犠牲フライ！'
+            ];
+            if (walkOff) lines.push('サヨナラ犠牲フライ！', '試合が決まりました！');
+            else lines.push('1点が入ります！');
+            this.say(lines);
+            return;
+        }
+        this.say([`${side}フライ。`, '三塁ランナーがタッチアップして、ホームイン。', '犠牲フライで1点を失いました。'], { excited: false });
+    },
+
     // ダブルプレーの実況
     // opts: { ours（あなたの守備が取った）, direction（打球方向。わからなければ null）, threeOuts }
     doublePlay({ ours = true, direction = null, threeOuts = false } = {}) {
