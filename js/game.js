@@ -502,6 +502,7 @@ const Game = {
             this.later(() => { GameEngine.ball.visible = false; }, 300);
             if (this.strikes >= 3) {
                 AudioSystem.strikeout(); this.crowdReact('strikeout');
+                this.announceStrikeout('swing');
                 this.endPlateAppearance('空振り三振！', { out: true });
             } else {
                 this.showResult('空振り');
@@ -828,6 +829,7 @@ const Game = {
             AudioSystem.strike();
             if (this.strikes >= 3) {
                 AudioSystem.strikeout(); this.crowdReact('strikeout');
+                this.announceStrikeout('swing');
                 this.endPlateAppearance('空振り三振！', { out: true });
             } else {
                 this.showResult(`空振り（${pitch.kmh}km/h）`);
@@ -853,6 +855,7 @@ const Game = {
             AudioSystem.strike();
             if (this.strikes >= 3) {
                 AudioSystem.strikeout(); this.crowdReact('strikeout');
+                this.announceStrikeout('look');
                 this.endPlateAppearance('見逃し三振！', { out: true });
             } else {
                 this.showResult(`ストライク（${kmh}km/h）`);
@@ -917,6 +920,20 @@ const Game = {
         const walkOff = this.mode === 'season' && !this.isTop
             && this.inning >= this.settings.innings && this.score.home > this.score.away;
         Commentary.hit({ type, runs, direction, walkOff: walkOff && runs > 0 });
+    },
+
+    // 三振の実況。kind: swing（空振り）/ look（見逃し）/ bunt（スリーバント失敗）/ auto（おまかせ守備）
+    // アウトを数える前に呼ぶ
+    announceStrikeout(kind) {
+        if (!this.settings.commentary) return;
+        const pitch = kind === 'auto' ? null : this.currentPitch;
+        Commentary.strikeout({
+            kind,
+            ours: this.battingSide !== 'home', // あなたの投手が奪った三振
+            kmh: pitch ? pitch.kmh : 0,
+            pitchName: pitch && pitch.type ? this.getPitchName(pitch.type) : '',
+            threeOuts: this.outs + 1 >= 3
+        });
     },
 
     showHrBanner(sub) {
@@ -1353,6 +1370,7 @@ const Game = {
             this.endPlateAppearance(`${name}：ヒット`, {});
         } else if (pick('strikeout')) {
             AudioSystem.strikeout(); this.crowdReact('strikeout');
+            this.announceStrikeout('auto');
             this.endPlateAppearance(`${name}：三振`, { out: true });
         } else {
             AudioSystem.out(); this.crowdReact('out');
@@ -1506,6 +1524,7 @@ const Game = {
             // ファウル（2ストライクからのファウルは三振）
             this.strikes++;
             if (this.strikes >= 3) {
+                this.announceStrikeout('bunt');
                 this.endPlateAppearance('スリーバント失敗 三振', { out: true });
             } else {
                 this.showResult('バントファウル');

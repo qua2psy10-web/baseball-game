@@ -97,6 +97,32 @@ const Commentary = {
         this.say(lines);
     },
 
+    // 三振の実況
+    // opts: { kind: swing/look/bunt/auto, ours（あなたの投手が奪った三振）, kmh, pitchName, threeOuts }
+    strikeout({ kind = 'swing', ours = false, kmh = 0, pitchName = '', threeOuts = false } = {}) {
+        if (ours) {
+            const lines = [...{
+                swing: this.pickOne([['空振り三振！'], ['バットが空を切った！', '空振り三振！'], ['振らせた！', '空振り三振！']]),
+                look: this.pickOne([['見逃し三振！'], ['手が出ない！', '見逃し三振！'], ['ズバッと決まった！', '見逃し三振！']]),
+                auto: this.pickOne([['三振！'], ['三振に打ち取りました！']])
+            }[kind] || ['三振！']];
+            if (kmh && Math.random() < 0.6) {
+                lines.push(pitchName ? `最後は${kmh}キロの${pitchName}！` : `最後は${kmh}キロ！`);
+            }
+            if (threeOuts) lines.push('スリーアウト、チェンジ！');
+            this.say(lines);
+            return;
+        }
+        const lines = [{
+            swing: this.pickOne(['空振り三振。', '空振り三振に倒れました。']),
+            look: this.pickOne(['見逃し三振。', 'バットが出ず、見逃し三振です。']),
+            bunt: 'スリーバント失敗、三振です。',
+            auto: '三振です。'
+        }[kind] || '三振です。'];
+        if (threeOuts) lines.push('スリーアウト、チェンジです。');
+        this.say(lines, { excited: false });
+    },
+
     // ホームランの実況
     // opts: { cpu, runs, distance, count, walkOff, just }
     homeRun({ cpu = false, runs = 1, distance = 0, count = 0, walkOff = false, just = false } = {}) {
