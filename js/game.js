@@ -596,11 +596,13 @@ const Game = {
                 this.endPlateAppearance('ヒット！', {});
                 return;
             case 'groundout':
+                if (this.tryError(0.05, 'ground', result.direction)) return;
                 if (this.tryDoublePlay(0.45, result.direction)) return;
                 AudioSystem.out(); this.crowdReact('out');
                 this.endPlateAppearance('内野ゴロ アウト', { out: true });
                 return;
             default:
+                if (result.type === 'flyout' && this.tryError(0.03, 'fly', result.direction)) return;
                 if (result.type === 'flyout' && this.trySacFly(0.6, result.direction)) return;
                 AudioSystem.catchBall(); this.crowdReact('out');
                 this.endPlateAppearance('フライ アウト', { out: true });
@@ -1398,11 +1400,31 @@ const Game = {
             this.endPlateAppearance(`${name}：三振`, { out: true });
         } else {
             // 凡打の半分ほどはゴロとみなしてダブルプレーの判定をする
+            if (this.tryError(0.04, Math.random() < 0.6 ? 'ground' : 'fly')) return;
             if (this.tryDoublePlay(0.25)) return;
             if (this.trySacFly(0.3)) return;
             AudioSystem.out(); this.crowdReact('out');
             this.endPlateAppearance(`${name}：凡打`, { out: true });
         }
+    },
+
+    // 守備のエラー（凡打のはずが打者が一塁に生きる）。起きたら true
+    // kind: ground（ゴロ）/ fly（フライ）。走者は1つずつ進む。守備側チームの守備力で起きやすさが変わる
+    tryError(chance, kind, direction = null) {
+        if (this.mode !== 'season') return false;
+        const defense = this.battingSide === 'home' ? this.cpuTeam : this.playerTeam;
+        const skill = defense && defense.stats ? defense.stats.fielding.error : 70;
+        if (Math.random() >= chance * (1 + (70 - skill) / 50)) return false;
+        const side = this.battingSide;
+        const runs = this.advanceRunners(side, 1);
+        this.crowdReact('hit');
+        if (this.settings.commentary) {
+            const walkOff = side === 'home' && runs > 0 && this.inning >= this.settings.innings && this.score.home > this.score.away;
+            Commentary.error({ ours: side === 'home', kind, direction, runs, walkOff });
+        }
+        const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+        this.endPlateAppearance(`${name}エラーで出塁`, {});
+        return true;
     },
 
     // 犠牲フライ（三塁に走者がいて2アウト未満の外野フライ）。成立したら true
