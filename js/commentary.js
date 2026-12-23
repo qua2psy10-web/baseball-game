@@ -397,6 +397,28 @@ const Commentary = {
         this.say(lines, { queue: true });
     },
 
+    // ノーヒットノーラン（完全試合）目前の実況
+    // opts: { outsLeft（あと何人：3 か 1）, perfect（走者も出していない）, inning }
+    noHitWatch({ outsLeft = 3, perfect = false, inning = 9 } = {}) {
+        const feat = perfect ? '完全試合' : 'ノーヒットノーラン';
+        const lines = outsLeft === 1
+            ? [`ツーアウト！${feat}まで、あと一人！`,
+                this.pickOne(['スタンドは総立ちです！', '球場全体が固唾をのんで見守っています！'])]
+            : [`${inning}回表、ここまで相手打線をノーヒットに抑えています！`,
+                `${feat}まで、あと3人！`,
+                this.pickOne(['大記録へ、最後のイニングです！', '球場の空気が変わってきました！'])];
+        this.say(lines, { queue: true });
+    },
+
+    // 終盤に相手の初ヒットが出て、ノーヒットノーランが途切れたときの実況
+    noHitBroken({ inning = 7, perfect = false } = {}) {
+        this.say([
+            `${inning}回、ついに初ヒットを許しました！`,
+            perfect ? 'ここまでの完全試合ペース、ここで途切れました。' : 'ノーヒットノーランの夢は、ここで途切れました。',
+            this.pickOne(['それでもここまで見事なピッチングでした！', '気持ちを切り替えて、次のバッターです！'])
+        ], { excited: false, queue: true });
+    },
+
     // タイブレークの回の始まり（無死一・二塁）の実況
     // opts: { inning, top（表か）, team（攻撃するチーム）, mine（あなたのチームの攻撃か） }
     tiebreak({ inning = 10, top = true, team = '', mine = false } = {}) {
@@ -422,7 +444,7 @@ const Commentary = {
     // コールドゲームで試合が終わったときの締めの実況
     // opts: { won（あなたのチームの勝ち）, team, home, away, inning, shutout, comeback }
     // topOnly: 表の攻撃が終わった時点で決まった（裏の攻撃はなし）
-    calledGame({ won = true, team = '', home = 0, away = 0, inning = 5, shutout = false, comeback = false, topOnly = false } = {}) {
+    calledGame({ won = true, team = '', home = 0, away = 0, inning = 5, shutout = false, comeback = false, topOnly = false, noHitter = false, perfect = false } = {}) {
         const when = `${inning}回${topOnly ? '表' : ''}終了`;
         if (won) {
             const lines = [
@@ -431,7 +453,9 @@ const Commentary = {
                 this.pickOne(['打線が爆発しました！', '打って打って打ちまくりました！', '猛攻で試合を決めました！'])
             ];
             if (comeback) lines.push('リードを許してからの大逆転、そしてコールド勝ちです！');
-            if (shutout) lines.push('投げても相手を0点に抑える、完璧な試合運びでした！');
+            if (perfect) lines.push('しかも投げては完全試合！相手打者を一人も塁に出しませんでした！');
+            else if (noHitter) lines.push('しかも投げてはノーヒットノーラン！ヒット1本も許しませんでした！');
+            else if (shutout) lines.push('投げても相手を0点に抑える、完璧な試合運びでした！');
             lines.push('圧勝です！');
             this.say(lines, { queue: true });
             return;
