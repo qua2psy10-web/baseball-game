@@ -272,6 +272,9 @@ const Game = {
         this.balls = 0;
         this.strikes = 0;
         this.score = { away: 0, home: 0 };
+        this.maxDeficit = 0;         // あなたのチームが一番離されたときの点差（逆転勝ちの判定用）
+        this.behindThisPlay = false; // このプレーで点が入る前にリードされていたか
+        this.walkOffFlip = false;    // サヨナラの一打がリードされた状態からの逆転だったか
         this.hits = { away: 0, home: 0 };
         this.errors = { away: 0, home: 0 };
         this.runners = { first: null, second: null, third: null };
@@ -746,13 +749,18 @@ const Game = {
 
     addRuns(side, runs) {
         if (runs <= 0) return;
+        if (side === 'home' && this.score.home < this.score.away) this.behindThisPlay = true;
         this.score[side] += runs;
+        this.maxDeficit = Math.max(this.maxDeficit || 0, this.score.away - this.score.home);
         AudioSystem.score();
     },
 
     // サヨナラ判定（最終回以降の裏に勝ち越したら即終了）
     checkWalkOff(delay = 3500) {
+        const flip = this.behindThisPlay;
+        this.behindThisPlay = false;
         if (!this.isTop && this.inning >= this.settings.innings && this.score.home > this.score.away) {
+            this.walkOffFlip = flip;
             this.state = 'over';
             this.later(() => this.endGame(true), delay); // 花火を見せてから結果画面へ
             return true;
@@ -1809,14 +1817,19 @@ const Game = {
             else if (this.score.home < this.score.away) AudioSystem.groan(0.6);
         }
         this.showScreen('screen-result');
-        if (walkOff && this.settings.commentary && this.score.home > this.score.away) {
-            Commentary.walkOffWin({
+        const won = this.score.home > this.score.away;
+        const comeback = won && (this.maxDeficit || 0) > 0; // 一度でもリードされてからの勝ち
+        if (won && this.settings.commentary) {
+            const info = {
                 team: this.playerTeam.name,
                 home: this.score.home,
                 away: this.score.away,
                 inning: this.inning,
-                extra: this.inning > this.settings.innings
-            });
+                extra: this.inning > this.settings.innings,
+                deficit: this.maxDeficit || 0
+            };
+            if (walkOff) Commentary.walkOffWin({ ...info, flip: !!this.walkOffFlip, comeback });
+            else if (comeback) Commentary.comebackWin(info);
         }
 
         const resultTitle = document.getElementById('result-title');
@@ -1825,7 +1838,9 @@ const Game = {
 
         if (resultTitle) {
             if (this.score.home > this.score.away) {
-                resultTitle.textContent = walkOff ? 'サヨナラ勝ち！' : '勝利！';
+                resultTitle.textContent = walkOff
+                    ? (this.walkOffFlip ? '逆転サヨナラ勝ち！' : 'サヨナラ勝ち！')
+                    : (comeback ? '逆転勝ち！' : '勝利！');
             } else if (this.score.home < this.score.away) {
                 resultTitle.textContent = '敗戦…';
             } else {

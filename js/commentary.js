@@ -367,15 +367,31 @@ const Commentary = {
 
     // サヨナラ勝ちで試合が終わったときの締めの実況（プレーの実況のあとに続ける）
     // opts: { team（あなたのチーム名）, home, away（最終スコア）, inning, extra（延長か） }
-    walkOffWin({ team = '', home = 0, away = 0, inning = 9, extra = false } = {}) {
+    // flip: 決めた一打がリードされた状態からの逆転, comeback: 試合中に一度でもリードされていた, deficit: 最大の点差
+    walkOffWin({ team = '', home = 0, away = 0, inning = 9, extra = false, flip = false, comeback = false, deficit = 0 } = {}) {
+        const kind = flip ? '逆転サヨナラ勝ち' : 'サヨナラ勝ち';
         const lines = [
             '試合終了！',
-            extra ? `延長${inning}回、${team}がサヨナラ勝ち！` : `${team}、劇的なサヨナラ勝ち！`,
+            extra ? `延長${inning}回、${team}が${kind}！` : `${team}、劇的な${kind}！`,
             `最終スコアは、${home}対${away}！`,
             this.pickOne(['スタンドは総立ちです！', 'ベンチから選手が飛び出してきました！', 'ホームベース付近は歓喜の輪です！']),
             this.pickOne(['最後まで諦めない野球が実を結びました！', '見事な幕切れでした！', '球場が一つになった瞬間です！'])
         ];
         if (home - away === 1) lines.splice(3, 0, '1点差の接戦を制しました！');
+        if (comeback && deficit >= 2) lines.splice(3, 0, `最大${deficit}点のビハインドをはね返しました！`);
+        this.say(lines, { queue: true });
+    },
+
+    // サヨナラ以外の逆転勝ちで試合が終わったときの締めの実況
+    // opts: { team, home, away, deficit（最大の点差）, extra, inning }
+    comebackWin({ team = '', home = 0, away = 0, deficit = 1, extra = false, inning = 9 } = {}) {
+        const lines = [
+            '試合終了！',
+            extra ? `延長${inning}回の熱戦、${team}が逆転勝ち！` : `${team}、見事な逆転勝ち！`,
+            `最終スコアは、${home}対${away}！`,
+            deficit >= 3 ? `一時は${deficit}点差をつけられながら、大逆転です！` : deficit === 2 ? '2点のビハインドをひっくり返しました！' : 'リードを許しながらも、粘って試合をひっくり返しました！',
+            this.pickOne(['諦めない気持ちが勝利を呼び込みました！', 'チーム一丸となってつかんだ勝利です！', '終盤まで目が離せない試合でした！'])
+        ];
         this.say(lines, { queue: true });
     },
 
