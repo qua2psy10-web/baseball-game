@@ -142,6 +142,25 @@ const Commentary = {
         this.say(lines, { excited: false });
     },
 
+    // 盗塁の実況（盗塁はあなたのチームだけ）
+    // opts: { success, to: second/third/home, walkOff, threeOuts }
+    steal({ success = true, to = 'second', walkOff = false, threeOuts = false } = {}) {
+        if (success) {
+            const lines = {
+                second: this.pickOne([['走った！', 'セーフ！盗塁成功！'], ['いいスタート！', '二塁へ滑り込んで、セーフ！']]),
+                third: [this.pickOne(['三塁へ走った！', '思い切って三塁へ！']), 'セーフ！三盗成功！'],
+                home: ['ホームへ突っ込んだ！', 'セーフ！ホームスチール成功！']
+            }[to] || ['セーフ！盗塁成功！'];
+            if (walkOff) lines.push('サヨナラのホームスチール！', '試合が決まりました！');
+            else if (to === 'home') lines.push('1点が入りました！');
+            this.say(lines);
+            return;
+        }
+        const lines = [this.pickOne(['走りましたが、タッチアウト。', 'キャッチャーの送球が良かった。アウトです。']), '盗塁失敗です。'];
+        if (threeOuts) lines.push('スリーアウト、チェンジです。');
+        this.say(lines, { excited: false });
+    },
+
     // ホームランの実況
     // opts: { cpu, runs, distance, count, walkOff, just }
     homeRun({ cpu = false, runs = 1, distance = 0, count = 0, walkOff = false, just = false } = {}) {
