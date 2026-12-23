@@ -1766,9 +1766,19 @@ const Game = {
         if (this.runners.first && this.outs < 2) return false;
         const pitch = this.currentPitch || {};
         const breaking = ['curve', 'slider', 'forkball', 'sinker'].includes(pitch.type);
-        if (Math.random() >= (breaking ? 0.08 : 0.04)) return false;
+        if (Math.random() >= (breaking ? 0.12 : 0.06)) return false;
         const side = this.battingSide;
         AudioSystem.strikeout();
+        // キャッチャーがすぐ拾って一塁へ送球すれば、振り逃げならずの三振（アウト）
+        if (Math.random() < 0.55) {
+            AudioSystem.out(); this.crowdReact('strikeout');
+            if (this.settings.commentary) {
+                Commentary.droppedThirdOut({ ours: side === 'home', outs: this.outs + 1, loaded: !!(this.runners.first && this.runners.second && this.runners.third) });
+            }
+            const who = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+            this.endPlateAppearance(`${who}振り逃げならず 三振`, { out: true });
+            return true;
+        }
         const runs = this.forceAdvance(side);
         this.crowdReact('hit');
         if (this.settings.commentary) {
