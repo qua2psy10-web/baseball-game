@@ -1511,12 +1511,17 @@ const Game = {
                 this.runners[to] = runner;
                 this.showResult('盗塁成功！');
             }
+            if (this.settings.commentary) {
+                const walkOff = to === 'home' && this.inning >= this.settings.innings && this.score.home > this.score.away;
+                Commentary.steal({ success: true, to, walkOff });
+            }
             this.updateUI();
             this.checkWalkOff();
         } else {
             this.runners[base] = null;
             this.outs++;
             this.showResult('盗塁失敗…');
+            if (this.settings.commentary) Commentary.steal({ success: false, to: nextOf[base], threeOuts: this.outs >= 3 });
             this.updateUI();
             if (this.outs >= 3) {
                 this.clearTimers();
