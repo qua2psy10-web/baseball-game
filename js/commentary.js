@@ -191,6 +191,21 @@ const Commentary = {
         this.say(lines);
     },
 
+    // 振り逃げの実況
+    // opts: { ours（あなたの打者が振り逃げ）, runs（押し出し）, walkOff }
+    droppedThird({ ours = true, runs = 0, walkOff = false } = {}) {
+        if (ours) {
+            const lines = ['空振り三振！', 'あーっと、キャッチャーが後ろにそらした！', '走る走る！振り逃げ！一塁セーフ！'];
+            if (walkOff) lines.push('振り逃げでサヨナラ！', '試合が決まりました！');
+            else if (runs > 0) lines.push(`その間に${runs}点が入ります！`);
+            this.say(lines);
+            return;
+        }
+        const lines = ['空振り三振、と思ったら、', 'キャッチャーがそらしました。', '振り逃げで一塁セーフです。'];
+        if (runs > 0) lines.push(`${runs}点を失いました。`);
+        this.say(lines, { excited: false });
+    },
+
     // エラーの実況
     // opts: { ours（あなたのチームの攻撃＝相手のエラー）, kind: ground/fly, direction, runs, walkOff }
     error({ ours = true, kind = 'ground', direction = null, runs = 0, walkOff = false } = {}) {
