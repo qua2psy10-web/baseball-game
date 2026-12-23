@@ -313,6 +313,31 @@ const Commentary = {
         this.say([`${side}フライ。`, '三塁ランナーがタッチアップして、ホームイン。', '犠牲フライで1点を失いました。'], { excited: false });
     },
 
+    // タッチアップの実況（犠牲フライ以外）
+    // opts: { ours（あなたのチームの走者）, base: third（二塁から三塁へ）/ home（ホームでアウト）, out, direction, threeOuts }
+    tagUp({ ours = true, base = 'third', out = false, direction = null, threeOuts = false } = {}) {
+        const side = this.fieldSide(direction);
+        if (base === 'third') {
+            if (ours) {
+                this.say([`${side}へフライ。`, '捕った！二塁ランナー、タッチアップ！', '三塁へ滑り込んで、セーフ！', 'チャンスが広がりました！']);
+            } else {
+                this.say([`${side}フライ。`, '二塁ランナーがタッチアップして、三塁へ進みました。'], { excited: false });
+            }
+            return;
+        }
+        // ホームでタッチアウト
+        if (ours) {
+            const lines = [`${side}へフライ。`, '三塁ランナー、タッチアップ！', 'ホームへ突っ込む！', 'あーっと、タッチアウト！', '好返球に阻まれました。'];
+            if (threeOuts) lines.push('スリーアウト、チェンジです。');
+            this.say(lines, { excited: false });
+            return;
+        }
+        const lines = [`${side}が捕って、バックホーム！`, 'タッチアウト！', 'レーザービームで三塁ランナーを刺しました！'];
+        if (threeOuts) lines.push('ダブルプレーで、スリーアウト、チェンジ！');
+        else lines.push('ダブルプレー！');
+        this.say(lines);
+    },
+
     // ダブルプレーの実況
     // opts: { ours（あなたの守備が取った）, direction（打球方向。わからなければ null）, threeOuts }
     doublePlay({ ours = true, direction = null, threeOuts = false } = {}) {
