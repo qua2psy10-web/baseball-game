@@ -212,6 +212,13 @@ const Game = {
             this.playerPickoff();
         });
 
+        const btnIbb = document.getElementById('btn-ibb');
+        if (btnIbb) btnIbb.addEventListener('click', (e) => {
+            e.stopPropagation();
+            AudioSystem.unlock();
+            this.playerIntentionalWalk();
+        });
+
         const btnSteal = document.getElementById('btn-steal');
         const btnBunt = document.getElementById('btn-bunt');
         if (btnSteal) btnSteal.addEventListener('click', () => this.handleSteal());
@@ -372,6 +379,7 @@ const Game = {
         this.balls = 0;
         this.strikes = 0;
         this.pickoffs = 0; // この打席の牽制の回数
+        this.ibbChecked = false; // この打席で相手の敬遠を判定したか
     },
 
     // ===== プレイヤーの打撃 =====
@@ -385,6 +393,7 @@ const Game = {
             return;
         }
         if (!noPickoff && this.tryBalk()) return;
+        if (this.shouldCpuWalk()) { this.intentionalWalk(); return; }
         this.state = 'windup';
         GameEngine.resetFielders();
         GameEngine.animations.pitcher.windup = true;
@@ -1447,6 +1456,46 @@ const Game = {
         return true;
     },
 
+    // ===== 敬遠 =====
+
+    // 相手ベンチが敬遠を選ぶか（あなたの打席の初球の前）。
+    // 終盤（最終回の1つ前から）の1点差以内、一塁が空いていて得点圏に走者がいるとき
+    shouldCpuWalk() {
+        if (this.mode !== 'season' || this.isTop) return false;
+        if (this.balls !== 0 || this.strikes !== 0 || this.ibbChecked) return false;
+        this.ibbChecked = true; // 1打席1回だけ判定
+        const r = this.runners;
+        if (r.first || !(r.second || r.third)) return false;
+        if (this.inning < this.settings.innings - 1) return false;
+        if (Math.abs(this.score.home - this.score.away) > 1) return false;
+        return Math.random() < 0.35;
+    },
+
+    // あなたの投手が敬遠する（打席の初球の前だけ）
+    playerIntentionalWalk() {
+        if (this.mode !== 'season' || !this.isTop || this.state !== 'aiming') return;
+        if (this.balls !== 0 || this.strikes !== 0) return;
+        this.intentionalWalk();
+    },
+
+    // 敬遠：打者を一塁へ歩かせる（塁が詰まっていれば押し出し）
+    intentionalWalk() {
+        const side = this.battingSide;
+        const ours = side === 'home'; // あなたの打者が歩かされた
+        const loaded = !!(this.runners.first && this.runners.second && this.runners.third);
+        this.state = 'ibb';
+        this.updatePickoffButton();
+        AudioSystem.ball();
+        const runs = this.forceAdvance(side);
+        this.crowdReact(ours ? 'strikeout' : 'hit'); // 歩かされた側の客席からはため息
+        if (this.settings.commentary) {
+            const walkOff = ours && runs > 0 && this.inning >= this.settings.innings && this.score.home > this.score.away;
+            Commentary.intentionalWalk({ ours, runs, walkOff, loaded });
+        }
+        const name = ours ? '' : `${this.cpuTeam.nickname}：`;
+        this.endPlateAppearance(runs ? `${name}敬遠で押し出し` : `${name}敬遠`, {});
+    },
+
     // ===== 牽制 =====
 
     // 牽制する塁（一塁を優先、なければ二塁）。なければ null
@@ -1458,12 +1507,18 @@ const Game = {
 
     // 投球モードの「牽制する」ボタンを出すか
     updatePickoffButton() {
+        const ibb = document.getElementById('btn-ibb');
+        if (ibb) {
+            const showIbb = this.mode === 'season' && this.isTop && this.state === 'aiming'
+                && this.balls === 0 && this.strikes === 0;
+            ibb.classList.toggle('hidden', !showIbb);
+        }
         const btn = document.getElementById('btn-pickoff');
         if (!btn) return;
         const show = this.mode === 'season' && this.isTop && this.state === 'aiming'
             && !!this.pickoffTarget() && (this.pickoffs || 0) < 3;
         btn.classList.toggle('hidden', !show);
-        if (show) btn.textContent = `${this.pickoffTarget() === 'first' ? '一塁' : '二塁'}へ牽制する（あと${3 - (this.pickoffs || 0)}回）`;
+        if (show) btn.textContent = `${this.pickoffTarget() === 'first' ? '一塁' : '二塁'}へ牽制（あと${3 - (this.pickoffs || 0)}）`;
     },
 
     // 牽制球を投げて結果を出す。outChance はアウトになる確率。done は終わったあとに呼ぶ

@@ -191,6 +191,23 @@ const Commentary = {
         this.say(lines);
     },
 
+    // 敬遠の実況
+    // opts: { ours（あなたの打者が歩かされた）, runs, walkOff, loaded }
+    intentionalWalk({ ours = true, runs = 0, walkOff = false, loaded = false } = {}) {
+        if (ours) {
+            const lines = ['ここで相手ベンチが動きました。', '申告敬遠です！', this.pickOne(['勝負を避けました！', 'この打者との勝負を避けました！'])];
+            if (walkOff) lines.push('押し出しでサヨナラ！', 'まさかの幕切れです！');
+            else if (runs > 0) lines.push('押し出しで1点が入ります！');
+            else lines.push('塁が埋まって、次の打者との勝負です！');
+            this.say(lines);
+            return;
+        }
+        const lines = ['ここは申告敬遠を選びました。', this.pickOne(['一塁を埋めて、次の打者と勝負です。', '無理をせず、一塁へ歩かせます。'])];
+        if (runs > 0) lines.splice(1, 1, '満塁での敬遠、押し出しで1点を与えました。');
+        else if (loaded) lines.push('塁が埋まりました。');
+        this.say(lines, { excited: false });
+    },
+
     // ボークの実況
     // opts: { ours（あなたのチームの攻撃＝相手投手のボーク）, runs, walkOff }
     balk({ ours = true, runs = 0, walkOff = false } = {}) {
