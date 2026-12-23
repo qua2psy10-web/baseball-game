@@ -41,6 +41,7 @@ const Game = {
         commentary: true,    // ホームランの実況ボイス
         calledGame: true,    // コールドゲーム（10点差）
         extraInnings: true,  // 同点なら延長戦（最大3イニング）
+        tiebreak: true,      // 延長は無死一・二塁から始めるタイブレーク
         hrSpeed: 'slow'      // ホームランコンテストで前回選んだ球速
     },
 
@@ -145,6 +146,15 @@ const Game = {
             extra.value = this.settings.extraInnings === false ? 'off' : 'on';
             extra.addEventListener('change', (e) => {
                 this.settings.extraInnings = e.target.value === 'on';
+                this.saveSettings();
+            });
+        }
+
+        const tiebreak = document.getElementById('setting-tiebreak');
+        if (tiebreak) {
+            tiebreak.value = this.settings.tiebreak === false ? 'off' : 'on';
+            tiebreak.addEventListener('change', (e) => {
+                this.settings.tiebreak = e.target.value === 'on';
                 this.saveSettings();
             });
         }
@@ -346,6 +356,16 @@ const Game = {
         this.outs = 0;
         this.resetCount();
         this.runners = { first: null, second: null, third: null };
+        // タイブレーク：延長の回は無死一・二塁から
+        const tiebreak = this.isTiebreak;
+        if (tiebreak) {
+            this.runners.first = { name: 'Runner', tiebreak: true };
+            this.runners.second = { name: 'Runner', tiebreak: true };
+            if (this.settings.commentary) {
+                Commentary.tiebreak({ inning: this.inning, top: this.isTop, team: this.battingTeam.name, mine: !this.isTop });
+            }
+        }
+        const tbLabel = tiebreak ? '（無死一・二塁）' : '';
         GameEngine.resetFielders();
         this.updateUI();
 
@@ -356,17 +376,17 @@ const Game = {
         if (this.isTop && this.settings.pitchMode === 'manual') {
             this.state = 'result';
             this.setControls('pitching');
-            this.showResult(`${this.extraLabel}${this.inning}回表 守備（あなたが投げます）`);
+            this.showResult(`${this.extraLabel}${this.inning}回表 守備${tbLabel || '（あなたが投げます）'}`);
             this.later(() => this.readyToPitch(), 1600);
         } else if (this.isTop) {
             this.state = 'cpu';
             this.setControls('cpu');
-            this.showResult(`${this.extraLabel}${this.inning}回表 ${this.cpuTeam.nickname}の攻撃`);
+            this.showResult(`${this.extraLabel}${this.inning}回表 ${this.cpuTeam.nickname}の攻撃${tbLabel}`);
             this.later(() => this.cpuAtBat(), 1600);
         } else {
             this.state = 'idle';
             this.setControls('batting');
-            this.showResult(`${this.extraLabel}${this.inning}回裏 あなたの攻撃`);
+            this.showResult(`${this.extraLabel}${this.inning}回裏 あなたの攻撃${tbLabel}`);
             this.later(() => this.startPitching(), 1600);
         }
     },
@@ -1803,6 +1823,11 @@ const Game = {
 
     // ===== イニング・試合の進行 =====
 
+    // タイブレークの回か（試合モードの延長で、設定がありのとき）
+    get isTiebreak() {
+        return this.mode === 'season' && this.settings.tiebreak !== false && this.inning > this.settings.innings;
+    },
+
     // 延長の回なら「延長」（回の表示につける）
     get extraLabel() {
         return this.mode === 'season' && this.inning > this.settings.innings ? '延長' : '';
@@ -1853,7 +1878,7 @@ const Game = {
                 this.isTop = true;
                 this.inning++;
                 if (this.settings.commentary) {
-                    Commentary.extraInnings({ inning: this.inning, first: this.inning === last + 1, final: this.inning === this.maxInning });
+                    Commentary.extraInnings({ inning: this.inning, first: this.inning === last + 1, final: this.inning === this.maxInning, tiebreak: this.isTiebreak });
                 }
                 this.showResult(this.inning === last + 1 ? '同点！ 延長戦へ' : `延長${this.inning}回へ`);
                 this.later(() => this.startHalfInning(), 2600);
@@ -2059,7 +2084,9 @@ const Game = {
 
     updateUI() {
         // 相手の攻撃中に塁に走者がいれば、完全試合ではなくなる
-        if (this.isTop && (this.runners.first || this.runners.second || this.runners.third)) this.awayReached = true;
+        // （タイブレークで置かれた走者は数えない）
+        const onBase = (r) => r && !r.tiebreak;
+        if (this.isTop && (onBase(this.runners.first) || onBase(this.runners.second) || onBase(this.runners.third))) this.awayReached = true;
         const inningInfo = document.getElementById('inning-display');
         const countInfo = document.getElementById('count-display');
         const outsInfo = document.getElementById('outs-display');

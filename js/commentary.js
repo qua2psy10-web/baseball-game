@@ -387,11 +387,26 @@ const Commentary = {
 
     // 延長戦に入るときの実況（プレーの実況のあとに続ける）
     // opts: { inning（これから始まる回）, first（延長に入る最初の回）, final（最後の回） }
-    extraInnings({ inning = 10, first = true, final = false } = {}) {
+    // tiebreak: タイブレークで行う
+    extraInnings({ inning = 10, first = true, final = false, tiebreak = false } = {}) {
         const lines = first
-            ? ['同点のまま、試合は延長戦に突入します！', `延長${inning}回表、さあ、ここからが勝負です！`]
+            ? ['同点のまま、試合は延長戦に突入します！',
+                tiebreak ? 'ここからはタイブレーク！ノーアウト一塁二塁から攻撃が始まります！' : `延長${inning}回表、さあ、ここからが勝負です！`]
             : [`延長${inning}回に入ります。`, this.pickOne(['まだ決着がつきません！', '両チーム、一歩も譲りません！'])];
         if (final) lines.push(`この${inning}回が最後のイニングです！`);
+        this.say(lines, { queue: true });
+    },
+
+    // タイブレークの回の始まり（無死一・二塁）の実況
+    // opts: { inning, top（表か）, team（攻撃するチーム）, mine（あなたのチームの攻撃か） }
+    tiebreak({ inning = 10, top = true, team = '', mine = false } = {}) {
+        const lines = [
+            `延長${inning}回${top ? '表' : '裏'}、タイブレーク。`,
+            `${team}の攻撃は、ノーアウト一塁二塁から始まります！`,
+            mine
+                ? this.pickOne(['まずはランナーを進めたいところ！', 'ここで1点取れば勝利が見えてきます！'])
+                : this.pickOne(['ここは何とか0点に抑えたい！', '守り切れるか、大事な守りです！'])
+        ];
         this.say(lines, { queue: true });
     },
 
