@@ -601,6 +601,7 @@ const Game = {
                 this.endPlateAppearance('内野ゴロ アウト', { out: true });
                 return;
             default:
+                if (result.type === 'flyout' && this.trySacFly(0.6, result.direction)) return;
                 AudioSystem.catchBall(); this.crowdReact('out');
                 this.endPlateAppearance('フライ アウト', { out: true });
         }
@@ -1398,9 +1399,29 @@ const Game = {
         } else {
             // 凡打の半分ほどはゴロとみなしてダブルプレーの判定をする
             if (this.tryDoublePlay(0.25)) return;
+            if (this.trySacFly(0.3)) return;
             AudioSystem.out(); this.crowdReact('out');
             this.endPlateAppearance(`${name}：凡打`, { out: true });
         }
+    },
+
+    // 犠牲フライ（三塁に走者がいて2アウト未満の外野フライ）。成立したら true
+    // 打者はアウト、三塁走者がタッチアップして1点
+    trySacFly(chance, direction = null) {
+        if (this.mode !== 'season' || !this.runners.third || this.outs >= 2) return false;
+        if (Math.random() >= chance) return false;
+        const side = this.battingSide;
+        this.runners.third = null;
+        AudioSystem.catchBall();
+        this.addRuns(side, 1);
+        this.crowdReact('hit');
+        if (this.settings.commentary) {
+            const walkOff = side === 'home' && this.inning >= this.settings.innings && this.score.home > this.score.away;
+            Commentary.sacFly({ ours: side === 'home', direction, walkOff });
+        }
+        const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+        this.endPlateAppearance(`${name}犠牲フライ！`, { out: true });
+        return true;
     },
 
     // ダブルプレー（一塁に走者がいて2アウト未満の内野ゴロ）。成立したら true
