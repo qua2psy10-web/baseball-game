@@ -662,7 +662,18 @@ const Commentary = {
 
     // ホームランの実況
     // opts: { cpu, runs, distance, count, walkOff, just }
-    homeRun({ cpu = false, runs = 1, distance = 0, count = 0, walkOff = false, just = false } = {}) {
+    // swing: 点が入って試合がどう動いたか（'tie' 同点 / 'ahead' 勝ち越し / 'flip' 逆転）
+    homeRun({ cpu = false, runs = 1, distance = 0, count = 0, walkOff = false, just = false, swing = null, inning = 9, extra = false } = {}) {
+        if (cpu && runs === 4) {
+            // 相手の満塁ホームラン
+            const lines = ['あーっと、打たれました。', '満塁ホームランです。', '一挙4点を失いました。'];
+            if (swing === 'flip') lines.push('この一発で逆転を許しました。');
+            else if (swing === 'ahead') lines.push('勝ち越しを許してしまいました。');
+            else if (swing === 'tie') lines.push('同点に追いつかれました。');
+            else lines.push(this.pickOne(['重い4点です。', '痛すぎる一発です。']));
+            this.say(lines, { excited: false });
+            return;
+        }
         if (cpu) {
             this.say([this.pickOne([
                 'あーっと、打たれました。ホームランです。',
@@ -678,10 +689,16 @@ const Commentary = {
             ['完璧な当たり！', '文句なし！ホームラン！']
         ]);
         const lines = just ? ['ジャストミート！', ...opening.slice(1)] : [...opening];
-        if (walkOff) {
+        if (walkOff && runs === 4) {
+            lines.push('サヨナラ満塁ホームラン！', `${extra ? `延長${inning}回、` : ''}最高の形で試合を決めました！`);
+        } else if (walkOff) {
             lines.push('サヨナラホームラン！', '試合を決めました！');
         } else if (runs === 4) {
-            lines.push('満塁ホームラン！');
+            lines.push('満塁ホームラン！グランドスラム！', 'ランナーが次々とホームイン、一挙4点！');
+            if (swing === 'flip') lines.push('この一発で逆転です！');
+            else if (swing === 'ahead') lines.push('勝ち越しの満塁弾！');
+            else if (swing === 'tie') lines.push('満塁弾で同点に追いつきました！');
+            else lines.push(this.pickOne(['試合の流れを大きく引き寄せました！', 'スタンドはお祭り騒ぎです！']));
         } else if (runs > 1) {
             lines.push(runs === 3 ? 'スリーランホームラン！' : 'ツーランホームラン！');
         }
