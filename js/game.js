@@ -1749,6 +1749,18 @@ const Game = {
     tryDoublePlay(chance, direction = null) {
         if (this.mode !== 'season' || !this.runners.first || this.outs >= 2) return false;
         if (Math.random() >= chance) return false;
+        // 25%は一塁走者の激しいスライディングでゲッツー崩し（走者だけアウト、打者は一塁セーフ）
+        if (Math.random() < 0.25) {
+            const ours = this.battingSide === 'home'; // あなたのチームの走者が崩した
+            this.runners.first = { name: 'Batter' };
+            this.outs++;
+            AudioSystem.out();
+            this.crowdReact(ours ? 'hit' : 'out');
+            if (this.settings.commentary) Commentary.breakUpDoublePlay({ ours, direction });
+            const name = ours ? '' : `${this.cpuTeam.nickname}：`;
+            this.endPlateAppearance(`${name}ゲッツー崩し！ 打者は一塁セーフ`, {});
+            return true;
+        }
         this.runners.first = null;
         this.outs++; // 一塁走者（打者のアウトは endPlateAppearance で数える）
         AudioSystem.out(); this.crowdReact('strikeout');
