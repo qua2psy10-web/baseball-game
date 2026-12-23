@@ -191,6 +191,27 @@ const Commentary = {
         this.say(lines);
     },
 
+    // ダブルプレーの実況
+    // opts: { ours（あなたの守備が取った）, direction（打球方向。わからなければ null）, threeOuts }
+    doublePlay({ ours = true, direction = null, threeOuts = false } = {}) {
+        const fielder = direction === null || direction === undefined
+            ? this.pickOne(['ショート', 'セカンド'])
+            : direction < -20 ? 'サード' : direction < 0 ? 'ショート' : direction < 20 ? 'セカンド' : 'ファースト';
+        if (ours) {
+            const lines = [
+                this.pickOne(['打たせて取った！', '内野ゴロ！']),
+                `${fielder}が捕って、二塁へ、一塁へ！`,
+                this.pickOne(['ダブルプレー！', 'ゲッツー成立！'])
+            ];
+            if (threeOuts) lines.push('ピンチを切り抜けました！スリーアウト、チェンジ！');
+            this.say(lines);
+            return;
+        }
+        const lines = ['あーっと、内野ゴロ。', `${fielder}から二塁、一塁と渡って、ダブルプレーです。`];
+        if (threeOuts) lines.push('スリーアウト、チェンジです。');
+        this.say(lines, { excited: false });
+    },
+
     // ホームランの実況
     // opts: { cpu, runs, distance, count, walkOff, just }
     homeRun({ cpu = false, runs = 1, distance = 0, count = 0, walkOff = false, just = false } = {}) {

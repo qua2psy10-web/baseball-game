@@ -596,6 +596,7 @@ const Game = {
                 this.endPlateAppearance('ヒット！', {});
                 return;
             case 'groundout':
+                if (this.tryDoublePlay(0.45, result.direction)) return;
                 AudioSystem.out(); this.crowdReact('out');
                 this.endPlateAppearance('内野ゴロ アウト', { out: true });
                 return;
@@ -1395,9 +1396,27 @@ const Game = {
             this.announceStrikeout('auto');
             this.endPlateAppearance(`${name}：三振`, { out: true });
         } else {
+            // 凡打の半分ほどはゴロとみなしてダブルプレーの判定をする
+            if (this.tryDoublePlay(0.25)) return;
             AudioSystem.out(); this.crowdReact('out');
             this.endPlateAppearance(`${name}：凡打`, { out: true });
         }
+    },
+
+    // ダブルプレー（一塁に走者がいて2アウト未満の内野ゴロ）。成立したら true
+    // 一塁走者と打者がアウト。ほかの走者はそのまま
+    tryDoublePlay(chance, direction = null) {
+        if (this.mode !== 'season' || !this.runners.first || this.outs >= 2) return false;
+        if (Math.random() >= chance) return false;
+        this.runners.first = null;
+        this.outs++; // 一塁走者（打者のアウトは endPlateAppearance で数える）
+        AudioSystem.out(); this.crowdReact('strikeout');
+        if (this.settings.commentary) {
+            Commentary.doublePlay({ ours: this.battingSide !== 'home', direction, threeOuts: this.outs + 1 >= 3 });
+        }
+        const name = this.battingSide === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+        this.endPlateAppearance(`${name}ダブルプレー！`, { out: true });
+        return true;
     },
 
     // ===== イニング・試合の進行 =====
