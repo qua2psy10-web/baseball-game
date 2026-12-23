@@ -161,6 +161,36 @@ const Commentary = {
         this.say(lines, { excited: false });
     },
 
+    // バントの実況（バントはあなたのチームだけ）
+    // opts: { kind: foul/safety/sacrifice/out, runs（スクイズの点）, walkOff, threeOuts }
+    bunt({ kind = 'sacrifice', runs = 0, walkOff = false, threeOuts = false } = {}) {
+        if (kind === 'foul') {
+            this.say([this.pickOne(['バントはファウル。', '転がせません、ファウルです。'])], { excited: false });
+            return;
+        }
+        if (kind === 'out') {
+            const lines = ['バントは処理されて、アウトです。'];
+            if (threeOuts) lines.push('スリーアウト、チェンジです。');
+            this.say(lines, { excited: false });
+            return;
+        }
+        if (kind === 'sacrifice' && threeOuts && !runs) {
+            this.say(['バントで送りましたが、', 'スリーアウト、チェンジです。'], { excited: false });
+            return;
+        }
+        let lines;
+        if (kind === 'safety') {
+            lines = [this.pickOne(['意表を突いた！セーフティバント！', '三塁線に転がした！']), '一塁セーフ！'];
+        } else if (runs > 0) {
+            lines = ['スクイズ！', '三塁ランナーがホームイン！'];
+        } else {
+            lines = [this.pickOne(['きっちり決めた！送りバント成功！', '送りバント成功！ランナーを進めました！'])];
+        }
+        if (walkOff) lines.push(kind === 'safety' ? 'サヨナラです！' : 'サヨナラスクイズ！', '試合が決まりました！');
+        else if (runs > 0) lines.push('1点が入ります！');
+        this.say(lines);
+    },
+
     // ホームランの実況
     // opts: { cpu, runs, distance, count, walkOff, just }
     homeRun({ cpu = false, runs = 1, distance = 0, count = 0, walkOff = false, just = false } = {}) {
