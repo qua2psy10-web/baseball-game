@@ -36,9 +36,10 @@ const Commentary = {
     },
 
     // lines を順番に読み上げる。excited は声の高さと速さ
-    say(lines, { excited = true } = {}) {
+    // queue: true なら読み上げ中の実況を止めずに後ろへつなげる
+    say(lines, { excited = true, queue = false } = {}) {
         if (!this.enabled || !this.supported || !lines.length) return;
-        speechSynthesis.cancel();
+        if (!queue) speechSynthesis.cancel();
         lines.forEach(text => {
             const u = new SpeechSynthesisUtterance(text);
             u.lang = 'ja-JP';
@@ -336,6 +337,32 @@ const Commentary = {
         if (threeOuts) lines.push('ダブルプレーで、スリーアウト、チェンジ！');
         else lines.push('ダブルプレー！');
         this.say(lines);
+    },
+
+    // ヒットで先の塁を狙った走者がホームへ突っ込んだときの実況（ヒットの実況のあとに続ける）
+    // opts: { ours（あなたのチームの走者）, out, from: second/first, walkOff, threeOuts }
+    runnerHome({ ours = true, out = false, from = 'second', walkOff = false, threeOuts = false } = {}) {
+        const who = from === 'first' ? '一塁ランナー' : '二塁ランナー';
+        if (out) {
+            if (ours) {
+                const lines = [`${who}、三塁を回ってホームへ！`, 'バックホーム！', 'あーっと、タッチアウト！', '本塁憤死です。'];
+                if (threeOuts) lines.push('スリーアウト、チェンジです。');
+                this.say(lines, { excited: false, queue: true });
+            } else {
+                const lines = [`${who}がホームを狙う！`, 'バックホーム！', 'タッチアウト！', '見事な返球でランナーを刺しました！'];
+                if (threeOuts) lines.push('スリーアウト、チェンジ！');
+                this.say(lines, { queue: true });
+            }
+            return;
+        }
+        if (ours) {
+            const lines = [`${who}も三塁を回る！`, 'ホームへ滑り込んで、セーフ！'];
+            if (walkOff) lines.push('サヨナラ！', '試合が決まりました！');
+            else lines.push('もう1点追加です！');
+            this.say(lines, { queue: true });
+        } else {
+            this.say([`${who}も一気にホームイン。`, 'さらに1点を失いました。'], { excited: false, queue: true });
+        }
     },
 
     // ダブルプレーの実況

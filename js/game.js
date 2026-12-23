@@ -610,14 +610,12 @@ const Game = {
             case 'double':
                 this.hits[side]++;
                 this.crowdReact('hit');
-                this.announceHit('double', this.advanceRunners(side, 2), result.direction);
-                this.endPlateAppearance('二塁打！', {});
+                this.hitWithRunners('double', result.direction, '二塁打！');
                 return;
             case 'single':
                 this.hits[side]++;
                 this.crowdReact('hit');
-                this.announceHit('single', this.advanceRunners(side, 1), result.direction);
-                this.endPlateAppearance('ヒット！', {});
+                this.hitWithRunners('single', result.direction, 'ヒット！');
                 return;
             case 'groundout':
                 if (this.tryError(0.05, 'ground', result.direction)) return;
@@ -702,6 +700,32 @@ const Game = {
         this.runners = next;
         this.addRuns(side, runs);
         return runs;
+    },
+
+    // シングル・ツーベースの進塁と結果表示。
+    // シングルの二塁走者、ツーベースの一塁走者は（試合モードで）40%でホームを狙い、そのうち30%はタッチアウト
+    hitWithRunners(type, direction, label) {
+        const side = this.battingSide;
+        const from = type === 'single' ? 'second' : 'first';
+        const hadRunner = !!this.runners[from];
+        const runs = this.advanceRunners(side, type === 'single' ? 1 : 2);
+        const alreadyWon = side === 'home' && this.inning >= this.settings.innings && this.score.home > this.score.away;
+        let extra = null;
+        if (this.mode === 'season' && hadRunner && this.runners.third && !alreadyWon && Math.random() < 0.4) {
+            extra = Math.random() < 0.3 ? 'out' : 'safe';
+        }
+        this.announceHit(type, runs, direction); // ヒットの実況はホーム突入の結果を足す前に
+        if (extra) {
+            this.runners.third = null;
+            if (extra === 'out') this.outs++;
+            else this.addRuns(side, 1);
+        }
+        if (extra && this.settings.commentary) {
+            const walkOff = extra === 'safe' && side === 'home' && this.inning >= this.settings.innings && this.score.home > this.score.away;
+            Commentary.runnerHome({ ours: side === 'home', out: extra === 'out', from, walkOff, threeOuts: this.outs >= 3 });
+        }
+        if (extra === 'out') { AudioSystem.out(); }
+        this.endPlateAppearance(extra === 'out' ? `${label}（走者はホームでアウト）` : label, {});
     },
 
     // 押し出し式の進塁（四球）
@@ -1417,13 +1441,11 @@ const Game = {
         } else if (pick('double')) {
             this.hits[side]++;
             this.crowdReact('hit');
-            this.announceHit('double', this.advanceRunners(side, 2));
-            this.endPlateAppearance(`${name}：二塁打`, {});
+            this.hitWithRunners('double', null, `${name}：二塁打`);
         } else if (pick('single')) {
             this.hits[side]++;
             this.crowdReact('hit');
-            this.announceHit('single', this.advanceRunners(side, 1));
-            this.endPlateAppearance(`${name}：ヒット`, {});
+            this.hitWithRunners('single', null, `${name}：ヒット`);
         } else if (pick('strikeout')) {
             AudioSystem.strikeout(); this.crowdReact('strikeout');
             this.announceStrikeout('auto');
