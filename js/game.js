@@ -1809,6 +1809,15 @@ const Game = {
             else if (this.score.home < this.score.away) AudioSystem.groan(0.6);
         }
         this.showScreen('screen-result');
+        if (walkOff && this.settings.commentary && this.score.home > this.score.away) {
+            Commentary.walkOffWin({
+                team: this.playerTeam.name,
+                home: this.score.home,
+                away: this.score.away,
+                inning: this.inning,
+                extra: this.inning > this.settings.innings
+            });
+        }
 
         const resultTitle = document.getElementById('result-title');
         const resultScore = document.getElementById('result-score');
