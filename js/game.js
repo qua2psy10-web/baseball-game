@@ -273,6 +273,7 @@ const Game = {
         this.strikes = 0;
         this.score = { away: 0, home: 0 };
         this.maxDeficit = 0;         // あなたのチームが一番離されたときの点差（逆転勝ちの判定用）
+        this.awayReached = false;    // 相手の走者が一人でも出たか（完全試合の判定用）
         this.behindThisPlay = false; // このプレーで点が入る前にリードされていたか
         this.walkOffFlip = false;    // サヨナラの一打がリードされた状態からの逆転だったか
         this.hits = { away: 0, home: 0 };
@@ -1821,6 +1822,7 @@ const Game = {
         const comeback = won && (this.maxDeficit || 0) > 0; // 一度でもリードされてからの勝ち
         const shutout = won && this.score.away === 0;         // 相手を0点に抑えた勝ち
         const noHitter = shutout && this.hits.away === 0;    // ヒットも1本も許さなかった
+        const perfect = noHitter && !this.awayReached;       // 走者を一人も出さなかった
         if (won && this.settings.commentary) {
             const info = {
                 team: this.playerTeam.name,
@@ -1829,7 +1831,8 @@ const Game = {
                 inning: this.inning,
                 extra: this.inning > this.settings.innings,
                 deficit: this.maxDeficit || 0,
-                shutout, noHitter
+                shutout, noHitter, perfect,
+                retired: this.inning * 3
             };
             if (walkOff) Commentary.walkOffWin({ ...info, flip: !!this.walkOffFlip, comeback });
             else if (comeback) Commentary.comebackWin(info);
@@ -1845,6 +1848,7 @@ const Game = {
                 resultTitle.textContent = walkOff
                     ? (this.walkOffFlip ? '逆転サヨナラ勝ち！' : 'サヨナラ勝ち！')
                     : comeback ? '逆転勝ち！'
+                    : perfect ? '完全試合！'
                     : noHitter ? 'ノーヒットノーラン！'
                     : shutout ? '完封勝ち！' : '勝利！';
             } else if (this.score.home < this.score.away) {
@@ -1988,6 +1992,8 @@ const Game = {
     // ===== 表示 =====
 
     updateUI() {
+        // 相手の攻撃中に塁に走者がいれば、完全試合ではなくなる
+        if (this.isTop && (this.runners.first || this.runners.second || this.runners.third)) this.awayReached = true;
         const inningInfo = document.getElementById('inning-display');
         const countInfo = document.getElementById('count-display');
         const outsInfo = document.getElementById('outs-display');
