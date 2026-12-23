@@ -365,6 +365,28 @@ const Commentary = {
         }
     },
 
+    // ゲッツー崩しの実況
+    // opts: { ours（あなたのチームの走者が崩した）, direction }
+    breakUpDoublePlay({ ours = true, direction = null } = {}) {
+        const fielder = direction === null || direction === undefined
+            ? this.pickOne(['ショート', 'セカンド'])
+            : direction < 0 ? 'ショート' : 'セカンド';
+        if (ours) {
+            this.say([
+                `${fielder}ゴロ！ゲッツーコース！`,
+                '一塁ランナー、二塁へ猛烈なスライディング！',
+                '送球が遅れた！一塁セーフ！',
+                '体を張ったゲッツー崩し！ランナーが残りました！'
+            ]);
+            return;
+        }
+        this.say([
+            `${fielder}ゴロ、二塁はアウト。`,
+            'しかしランナーのスライディングで送球が遅れて、一塁はセーフ。',
+            'ゲッツーは取れませんでした。'
+        ], { excited: false });
+    },
+
     // 挟殺プレーの実況
     // opts: { ours（あなたのチームの走者が挟まれた）, out, walkOff, threeOuts }
     rundown({ ours = true, out = true, walkOff = false, threeOuts = false } = {}) {
