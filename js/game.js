@@ -950,6 +950,14 @@ const Game = {
         });
     },
 
+    // バントの実況。kind: foul / safety（セーフティ成功）/ sacrifice（送りバント）/ out（走者なしでアウト）
+    // アウトを数える前に呼ぶ
+    announceBunt(kind, runs = 0) {
+        if (!this.settings.commentary) return;
+        const walkOff = runs > 0 && this.inning >= this.settings.innings && this.score.home > this.score.away;
+        Commentary.bunt({ kind, runs, walkOff, threeOuts: kind !== 'foul' && kind !== 'safety' && this.outs + 1 >= 3 });
+    },
+
     showHrBanner(sub) {
         const banner = document.getElementById('hr-banner');
         if (!banner) return;
@@ -1547,6 +1555,7 @@ const Game = {
                 this.endPlateAppearance('スリーバント失敗 三振', { out: true });
             } else {
                 this.showResult('バントファウル');
+                this.announceBunt('foul');
                 this.nextPitch();
             }
             return;
@@ -1558,6 +1567,7 @@ const Game = {
         // 走者を1つずつ進める
         let runs = 0;
         const r = this.runners;
+        const hadRunners = !!(r.first || r.second || r.third);
         if (r.third) runs++;
         this.runners = { first: null, second: r.first, third: r.second };
         this.addRuns('home', runs);
@@ -1565,9 +1575,11 @@ const Game = {
         if (Math.random() < 0.2) {
             this.hits.home++;
             this.runners.first = { name: 'Batter' };
+            this.announceBunt('safety', runs);
             this.endPlateAppearance('セーフティバント成功！', {});
         } else {
-            this.endPlateAppearance('送りバント成功', { out: true });
+            this.announceBunt(hadRunners ? 'sacrifice' : 'out', runs);
+            this.endPlateAppearance(runs ? 'スクイズ成功！' : hadRunners ? '送りバント成功' : 'バント アウト', { out: true });
         }
     },
 
