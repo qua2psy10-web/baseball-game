@@ -304,6 +304,8 @@ const Game = {
         this.score = { away: 0, home: 0 };
         this.maxDeficit = 0;         // あなたのチームが一番離されたときの点差（逆転勝ちの判定用）
         this.awayReached = false;    // 相手の走者が一人でも出たか（完全試合の判定用）
+        this.noHitSaid = {};         // ノーヒットノーランの実況をした場面
+        this.noHitBroken = false;    // 相手の初ヒットの実況をしたか
         this.behindThisPlay = false; // このプレーで点が入る前にリードされていたか
         this.walkOffFlip = false;    // サヨナラの一打がリードされた状態からの逆転だったか
         this.hits = { away: 0, home: 0 };
@@ -682,6 +684,7 @@ const Game = {
         this.state = 'result';
         if (out) this.outs++;
         this.resetCount();
+        this.checkNoHitBroken();
         if (message) this.showResult(message);
         this.updateUI();
 
@@ -814,6 +817,7 @@ const Game = {
     // 投球の準備（球種とコースの選択待ち）
     readyToPitch() {
         if (this.state === 'over') return;
+        this.announceNoHitWatch();
         this.state = 'aiming';
         GameEngine.resetFielders();
         this.updateUI();
@@ -1456,6 +1460,7 @@ const Game = {
 
     cpuAtBat() {
         if (this.state === 'over') return;
+        this.announceNoHitWatch();
         this.state = 'cpu';
 
         const bat = this.cpuTeam.stats.batting;
@@ -1823,6 +1828,36 @@ const Game = {
 
     // ===== イニング・試合の進行 =====
 
+    // ノーヒットノーランを意識し始める回（9イニングなら6回）
+    get noHitWatchInning() {
+        return Math.max(2, Math.ceil(this.settings.innings * 0.6));
+    },
+
+    // 相手をノーヒット・無得点に抑えているか
+    get noHitAlive() {
+        return this.mode === 'season' && this.hits.away === 0 && this.score.away === 0;
+    },
+
+    // ノーヒットノーラン目前の実況（最終回の表の始めと、あと一人の場面。同じ場面では一度だけ）
+    announceNoHitWatch() {
+        if (!this.isTop || !this.settings.commentary || !this.noHitAlive) return;
+        // この表を抑えれば試合が終わる場面だけ（最終回以降で、ホームがリード）
+        if (this.inning < this.settings.innings || this.score.home <= this.score.away) return;
+        const key = `${this.inning}-${this.outs}`;
+        if (this.noHitSaid[key] || (this.outs !== 0 && this.outs !== 2)) return;
+        this.noHitSaid[key] = true;
+        Commentary.noHitWatch({ outsLeft: 3 - this.outs, perfect: !this.awayReached, inning: this.inning });
+    },
+
+    // 終盤に相手の初ヒットが出たら、ノーヒットノーランが途切れたことを実況する
+    checkNoHitBroken() {
+        if (this.noHitBroken || !this.isTop || this.mode !== 'season' || this.hits.away !== 1) return;
+        this.noHitBroken = true;
+        if (this.settings.commentary && this.inning >= this.noHitWatchInning) {
+            Commentary.noHitBroken({ inning: this.inning, perfect: !this.awayReached });
+        }
+    },
+
     // タイブレークの回か（試合モードの延長で、設定がありのとき）
     get isTiebreak() {
         return this.mode === 'season' && this.settings.tiebreak !== false && this.inning > this.settings.innings;
@@ -1920,7 +1955,7 @@ const Game = {
                 shutout, noHitter, perfect,
                 retired: this.inning * 3
             };
-            if (called) Commentary.calledGame({ ...info, won: true, comeback, topOnly: this.isTop });
+            if (called) Commentary.calledGame({ ...info, won: true, comeback, topOnly: this.isTop, noHitter, perfect });
             else if (walkOff) Commentary.walkOffWin({ ...info, flip: !!this.walkOffFlip, comeback });
             else if (comeback) Commentary.comebackWin(info);
             else if (shutout) Commentary.shutoutWin(info);
@@ -1936,7 +1971,7 @@ const Game = {
 
         if (resultTitle) {
             if (this.score.home > this.score.away) {
-                resultTitle.textContent = called ? 'コールド勝ち！' : walkOff
+                resultTitle.textContent = called ? (perfect ? 'コールド勝ち！ 完全試合！' : noHitter ? 'コールド勝ち！ ノーヒットノーラン！' : 'コールド勝ち！') : walkOff
                     ? (this.walkOffFlip ? '逆転サヨナラ勝ち！' : 'サヨナラ勝ち！')
                     : comeback ? '逆転勝ち！'
                     : perfect ? '完全試合！'
