@@ -123,6 +123,25 @@ const Commentary = {
         this.say(lines, { excited: false });
     },
 
+    // フォアボールの実況
+    // opts: { ours（あなたのチームが選んだ）, runs（押し出し）, walkOff, fullCount, loaded（満塁になった） }
+    walk({ ours = true, runs = 0, walkOff = false, fullCount = false, loaded = false } = {}) {
+        if (ours) {
+            const lines = fullCount
+                ? ['フルカウントから粘りました！', 'フォアボール！']
+                : [...this.pickOne([['フォアボール！', 'よく見ました！'], ['選びました！フォアボール！'], ['ボール、フォア！', '一塁へ歩きます！']])];
+            if (walkOff) lines.push('押し出しサヨナラ！', '試合が決まりました！');
+            else if (runs > 0) lines.push('押し出し！1点が入ります！');
+            else if (loaded) lines.push('これで満塁です！');
+            this.say(lines);
+            return;
+        }
+        const lines = [this.pickOne(['フォアボールを与えました。', 'ストライクが入りません。フォアボールです。'])];
+        if (runs > 0) lines.push('押し出しで1点を失いました。');
+        else if (loaded) lines.push('満塁のピンチです。');
+        this.say(lines, { excited: false });
+    },
+
     // ホームランの実況
     // opts: { cpu, runs, distance, count, walkOff, just }
     homeRun({ cpu = false, runs = 1, distance = 0, count = 0, walkOff = false, just = false } = {}) {
