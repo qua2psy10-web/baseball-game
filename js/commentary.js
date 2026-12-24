@@ -207,7 +207,7 @@ const Commentary = {
 
     // 盗塁の実況（盗塁はあなたのチームだけ）
     // opts: { success, to: second/third/home, walkOff, threeOuts }
-    steal({ success = true, to = 'second', walkOff = false, threeOuts = false } = {}) {
+    steal({ success = true, to = 'second', walkOff = false, threeOuts = false, gameOver = false, scoring = false } = {}) {
         if (success) {
             const lines = {
                 second: this.pickOne([['走った！', 'セーフ！盗塁成功！'], ['いいスタート！', '二塁へ滑り込んで、セーフ！']]),
@@ -219,9 +219,33 @@ const Commentary = {
             this.say(lines);
             return;
         }
-        const lines = [this.pickOne(['走りましたが、タッチアウト。', 'キャッチャーの送球が良かった。アウトです。']), '盗塁失敗です。'];
-        if (threeOuts) lines.push('スリーアウト、チェンジです。');
+        // 盗塁死：どの塁で刺されたか、得点圏の走者を失ったか、試合が終わるかで言い方を変える
+        const lines = {
+            second: [this.pickOne(['走った！しかしキャッチャーから矢のような送球！', '走った！キャッチャー、二塁へ送球！']), 'タッチアウト！盗塁失敗です。'],
+            third: ['三塁を狙った！', 'しかし送球が早い！タッチアウト！三盗失敗です。'],
+            home: ['ホームへ突っ込んだ！', 'しかしボールが先に返ってきた！本塁タッチアウト！']
+        }[to] || ['走りましたが、タッチアウト。', '盗塁失敗です。'];
+        if (gameOver) lines.push('これでスリーアウト、試合終了です。', 'まさか盗塁死で試合が終わってしまいました。');
+        else if (threeOuts) lines.push(scoring ? '得点圏のランナーを失って、スリーアウト、チェンジです。' : 'スリーアウト、チェンジです。');
+        else if (scoring) lines.push('得点圏のランナーがいなくなりました。');
+        else lines.push(this.pickOne(['チャンスがしぼんでしまいました。', '思い切ったスタートでしたが、惜しくもアウト。']));
         this.say(lines, { excited: false });
+    },
+
+    // 相手チームの盗塁（あなたのチームの守り）
+    // opts: { success（盗塁された）, to（'second' / 'third'）, threeOuts }
+    cpuSteal({ success = false, to = 'second', threeOuts = false } = {}) {
+        if (success) {
+            this.say([to === 'third' ? '三塁へ走った！' : '一塁ランナー、走った！',
+                to === 'third' ? 'セーフ。三盗を許しました。' : 'セーフ。盗塁を許しました。',
+                'ピンチが広がります。'], { excited: false });
+            return;
+        }
+        const lines = [to === 'third' ? '二塁ランナー、三塁へ走った！' : '一塁ランナー、走った！',
+            'キャッチャー、素早く送球！', 'タッチアウト！盗塁阻止！',
+            this.pickOne(['見事な強肩です！', 'ピンチの芽を摘みました！'])];
+        if (threeOuts) lines.push('スリーアウト、チェンジ！');
+        this.say(lines);
     },
 
     // バントの実況（バントはあなたのチームだけ）
