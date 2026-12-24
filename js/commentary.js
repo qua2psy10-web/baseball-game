@@ -475,17 +475,44 @@ const Commentary = {
 
     // ボークの実況
     // opts: { ours（あなたのチームの攻撃＝相手投手のボーク）, runs, walkOff }
-    balk({ ours = true, runs = 0, walkOff = false } = {}) {
+    // opts（追加）: { moved（進んだ走者の元の塁）, outs, pitcher（ボークした投手の名前）, bases（ボークのあとの塁）,
+    //               tying / goAhead / first（入った1点が同点・勝ち越し・先制）, late（終盤） }
+    // 読み上げにかかるおおよその時間（ms）を返す
+    balk({ ours = true, runs = 0, walkOff = false, moved = [], outs = 0, pitcher = '', bases = [], tying = false, goAhead = false, first = false, late = false } = {}) {
+        const names = { first: '一', second: '二', third: '三' };
+        const where = bases.length === 3 ? '満塁' : bases.length ? bases.map(b => names[b]).join('、') + '塁' : 'ランナーなし';
+        const count = outs === 0 ? 'ノーアウト' : outs === 1 ? 'ワンアウト' : 'ツーアウト';
+        // 進塁の言い方（走者が1人ならその走者、複数なら「1つずつ」）
+        const advance = moved.length === 1
+            ? { first: '一塁ランナーは二塁へ。', second: '二塁ランナーは三塁へ。', third: '' }[moved[0]]
+            : 'ランナーが1つずつ進みます。';
+        let lines;
+        let excited = true;
         if (ours) {
-            const lines = ['おっと、審判が手を挙げた！', 'ボークです！', 'ランナーが1つずつ進みます！'];
+            // 相手投手のボーク（あなたの攻撃、盛り上がった声）
+            lines = [this.pickOne(['おっと、審判が手を挙げた！', 'あーっと、ここで審判がプレーを止めました！', 'おっと、ピッチャーの動きが止まった！']),
+                pitcher ? `ボークです！${pitcher}、痛いボーク！` : 'ボークです！', advance];
             if (walkOff) lines.push('三塁ランナーがホームイン！', 'なんとボークでサヨナラ！試合が決まりました！');
-            else if (runs > 0) lines.push('三塁ランナーがホームイン！1点が入ります！');
-            this.say(lines);
-            return;
+            else if (runs > 0) {
+                lines.push(tying ? '三塁ランナーがホームイン！ボークで同点です！' : first ? '三塁ランナーがホームイン！ボークで先制です！' : goAhead ? '三塁ランナーがホームイン！ボークで勝ち越し！' : '三塁ランナーがホームイン！1点が入ります！');
+                lines.push('労せずして1点をもらいました！');
+            } else {
+                lines.push(`${count}${where}。`);
+                lines.push(bases.includes('third') ? (outs < 2 ? '犠牲フライでも1点の場面になりました！' : '一打で1点の場面です！') : '得点圏にランナーが進みました！');
+                if (late) lines.push('相手バッテリー、終盤に来て動揺しているか！');
+            }
+        } else {
+            // あなたの投手のボーク（落ち着いた声）
+            excited = false;
+            lines = [this.pickOne(['あーっと、ボークを取られました。', 'おっと、審判が手を挙げました。ボークです。']),
+                pitcher ? `${pitcher}、セットポジションで静止できませんでした。` : 'セットポジションで静止できませんでした。', advance];
+            if (runs > 0) lines.push(tying ? '三塁ランナーが還って、同点に追いつかれました。' : first ? '三塁ランナーが還って、先制点を与えてしまいました。' : goAhead ? '三塁ランナーが還って、勝ち越しを許しました。' : '三塁ランナーが還って、1点を失いました。', 'もったいない失点です。');
+            else lines.push(`${count}${where}。`, bases.includes('third') ? 'ピンチが広がりました。気持ちを切り替えたいところです。' : '得点圏にランナーを進めてしまいました。');
         }
-        const lines = ['あーっと、ボークを取られました。', 'ランナーが1つずつ進みます。'];
-        if (runs > 0) lines.push('三塁ランナーが還って、1点を失いました。');
-        this.say(lines, { excited: false });
+        lines = lines.filter(Boolean);
+        this.say(lines, { excited });
+        // 1文字あたり 落ち着いた声は約0.13秒、盛り上がった声は約0.11秒。文の切れ目に0.3秒
+        return Math.round(lines.join('').length * (excited ? 110 : 130) + lines.length * 300);
     },
 
     // 牽制の実況

@@ -1970,21 +1970,34 @@ const Game = {
         if (Math.random() >= 0.015) return false;
 
         const side = this.battingSide;
+        const ours = side === 'home'; // 相手投手のボーク（あなたの攻撃）
         const runs = r.third ? 1 : 0;
+        const moved = ['first', 'second', 'third'].filter(b => r[b]); // 進んだ走者の元の塁
+        // 進んだ側から見た、ボークの前の点差
+        const before = ours ? this.score.home - this.score.away : this.score.away - this.score.home;
         this.runners = { first: null, second: r.first, third: r.second };
         this.addRuns(side, runs);
         GameEngine.animations.pitcher.windup = false;
         AudioSystem.ball();
         this.crowdReact('hit');
+        // 実況を最後まで聞かせてから次の投球へ
+        let wait = 2400;
         if (this.settings.commentary) {
-            const walkOff = side === 'home' && runs > 0 && this.inning >= this.settings.innings && this.score.home > this.score.away;
-            Commentary.balk({ ours: side === 'home', runs, walkOff });
+            const walkOff = ours && runs > 0 && this.inning >= this.settings.innings && this.score.home > this.score.away;
+            const pit = ours ? this.cpuPitcher : this.pitcher;
+            wait = Math.max(wait, Commentary.balk({
+                ours, runs, walkOff, moved, outs: this.outs, pitcher: pit ? pit.name : '',
+                bases: ['first', 'second', 'third'].filter(b => this.runners[b]),
+                tying: runs > 0 && before === -1, goAhead: runs > 0 && before === 0,
+                first: runs > 0 && this.score.home + this.score.away === 1,
+                late: this.inning >= this.settings.innings - 1
+            }) || 0);
         }
         this.showResult(runs ? 'ボーク！ 1点が入る' : 'ボーク！ 走者が進む');
         this.updateUI();
         if (this.checkWalkOff()) return true;
         this.state = 'result';
-        this.later(() => (this.isTop ? this.readyToPitch() : this.startPitching(true)), 2400);
+        this.later(() => (this.isTop ? this.readyToPitch() : this.startPitching(true)), wait);
         return true;
     },
 
