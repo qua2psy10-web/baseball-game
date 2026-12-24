@@ -2184,15 +2184,25 @@ const Game = {
         AudioSystem.batHit();
         GameEngine.hitBall(0, 'bunt');
 
-        // 走者を1つずつ進める
-        let runs = 0;
         const r = this.runners;
         const hadRunners = !!(r.first || r.second || r.third);
+        const safe = Math.random() < 0.2;
+
+        // ツーアウトで打者が一塁でアウトになればスリーアウト。
+        // その間に三塁ランナーがホームを踏んでも得点は認められない
+        if (!safe && this.outs >= 2) {
+            if (this.settings.commentary) Commentary.bunt({ kind: 'thirdOut', runnerHome: !!r.third });
+            this.endPlateAppearance(r.third ? 'バント アウト 得点は認められず' : 'バント アウト', { out: true });
+            return;
+        }
+
+        // 走者を1つずつ進める
+        let runs = 0;
         if (r.third) runs++;
         this.runners = { first: null, second: r.first, third: r.second };
         this.addRuns('home', runs);
 
-        if (Math.random() < 0.2) {
+        if (safe) {
             this.hits.home++;
             this.runners.first = { name: 'Batter' };
             this.announceBunt('safety', runs);

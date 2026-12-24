@@ -226,9 +226,16 @@ const Commentary = {
 
     // バントの実況（バントはあなたのチームだけ）
     // opts: { kind: foul/safety/sacrifice/out, runs（スクイズの点）, walkOff, threeOuts }
-    bunt({ kind = 'sacrifice', runs = 0, walkOff = false, threeOuts = false } = {}) {
+    bunt({ kind = 'sacrifice', runs = 0, walkOff = false, threeOuts = false, runnerHome = false } = {}) {
         if (kind === 'foul') {
             this.say([this.pickOne(['バントはファウル。', '転がせません、ファウルです。'])], { excited: false });
+            return;
+        }
+        if (kind === 'thirdOut') {
+            // ツーアウトからのバントで打者が一塁アウト（三塁ランナーの得点は認められない）
+            const lines = ['バントは処理されて、一塁アウト！', 'スリーアウト、チェンジです。'];
+            if (runnerHome) lines.push('三塁ランナーはホームを踏みましたが、得点は認められません。');
+            this.say(lines, { excited: false });
             return;
         }
         if (kind === 'out') {
