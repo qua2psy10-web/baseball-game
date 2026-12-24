@@ -211,3 +211,32 @@ function buildPitchingStaff(team) {
         best: t.best
     }));
 }
+
+// ===== 控えの野手（代打） =====
+// 各チームに4人。チームの打撃力をもとに、タイプごとに得意・不得意をつける
+const BENCH_NAMES = ['相沢', '石神', '岩城', '江口', '大森', '片桐', '木島', '倉田', '小松', '酒井', '島田', '杉浦',
+    '関根', '田島', '千葉', '土屋', '中野', '新村', '橋爪', '平岡', '福原', '堀内', '松尾', '宮下'];
+
+const BENCH_TYPES = [
+    { type: '長距離砲', desc: '当たれば一発。空振りも多い', d: { contact: -8, power: 18, eye: -5 } },
+    { type: '巧打者', desc: 'ミートがうまく、タイミングを合わせやすい', d: { contact: 15, power: -10, eye: 5 }, window: 1.12 },
+    { type: '勝負強い', desc: '得点圏に走者がいると、ミートも長打力も上がる', d: { contact: 0, power: 0, eye: 0 }, clutch: 12 },
+    { type: '代打の切り札', desc: 'ミートも長打力もある、ベンチの切り札', d: { contact: 8, power: 8, eye: 5 }, window: 1.05 }
+];
+
+function buildBench(team) {
+    const idx = Math.max(0, TEAMS.indexOf(team));
+    const base = team.stats.batting;
+    const clamp = (v) => Math.max(40, Math.min(99, v));
+    return BENCH_TYPES.map((t, i) => ({
+        id: i,
+        name: BENCH_NAMES[(idx * 4 + i) % BENCH_NAMES.length],
+        type: t.type,
+        desc: t.desc,
+        contact: clamp(base.contact + t.d.contact),
+        power: clamp(base.power + t.d.power),
+        eye: clamp(base.eye + t.d.eye),
+        window: t.window || 1,
+        clutch: t.clutch || 0
+    }));
+}

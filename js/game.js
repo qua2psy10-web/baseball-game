@@ -257,6 +257,20 @@ const Game = {
             this.playerIntentionalWalk();
         });
 
+        const btnPinch = document.getElementById('btn-pinch');
+        if (btnPinch) btnPinch.addEventListener('click', (e) => {
+            e.stopPropagation();
+            AudioSystem.unlock();
+            this.openPinchPanel();
+        });
+        const pinchPanel = document.getElementById('pinch-panel');
+        if (pinchPanel) pinchPanel.addEventListener('pointerdown', (e) => e.stopPropagation());
+        const btnPinchCancel = document.getElementById('btn-pinch-cancel');
+        if (btnPinchCancel) btnPinchCancel.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.cancelPinch();
+        });
+
         const btnSteal = document.getElementById('btn-steal');
         const btnBunt = document.getElementById('btn-bunt');
         if (btnSteal) btnSteal.addEventListener('click', () => this.handleSteal());
@@ -329,6 +343,11 @@ const Game = {
         this.usedPitchers = [0];
         this.tiredSaid = false;
         this.runsAllowed = 0; // いまのあなたの投手が取られた点
+        // 控えの野手（代打。一人一打席、一度使ったら戻らない）
+        this.bench = buildBench(playerTeam);
+        this.usedBench = [];
+        this.pinchHitter = null;
+        this.closePinchPanel();
         // 相手チームの投手陣
         this.cpuStaff = buildPitchingStaff(cpuTeam);
         this.cpuPitcher = this.cpuStaff[0];
@@ -377,6 +396,7 @@ const Game = {
 
     // ハーフイニング開始
     startHalfInning() {
+        this.pinchHitter = null;
         this.outs = 0;
         this.pushWalks = 0; // この回の押し出しの数
         this.resetCount();
@@ -577,6 +597,7 @@ const Game = {
             if (t === p.best) window *= 0.92;
             window *= 1 + this.cpuFatigue * 0.3;
         }
+        if (this.pinchHitter) window *= this.pinchHitter.window;
         const gap = Math.abs(progress - 1) / window;
 
         let quality;
@@ -629,7 +650,7 @@ const Game = {
         }
 
         AudioSystem.batHit();
-        const result = this.simulateContact(quality);
+        const result = this.simulateContact(quality, this.batterTeam);
         this.processHitResult(result);
     },
 
@@ -729,6 +750,12 @@ const Game = {
     // 打席終了。アウト追加、イニング・試合終了の判定、次の打者へ
     endPlateAppearance(message, { out, afterglow }) {
         this.state = 'result';
+        // 代打はこの打席かぎり。ヒットを打ったらひとこと添える
+        const ph = this.pinchHitter;
+        if (ph) {
+            this.pinchHitter = null;
+            if (this.hits.home > ph.hitsBefore && this.settings.commentary) Commentary.pinchHitSuccess({ name: ph.name });
+        }
         if (out) this.outs++;
         this.resetCount();
         this.checkNoHitBroken();
@@ -2418,6 +2445,95 @@ const Game = {
         return true;
     },
 
+    // いまの打者の打撃力（代打のときはその選手の値）
+    get batterTeam() {
+        const ph = this.pinchHitter;
+        if (!ph) return this.playerTeam;
+        const scoring = !!(this.runners.second || this.runners.third);
+        const bonus = scoring ? ph.clutch : 0;
+        const b = this.playerTeam.stats.batting;
+        return { stats: { batting: { ...b, contact: ph.contact + bonus, power: ph.power + bonus, eye: ph.eye } } };
+    },
+
+    // 「代打」ボタンを出すか（あなたの攻撃で、打席の始め＝0ボール0ストライクのとき）
+    updatePinchButton() {
+        const btn = document.getElementById('btn-pinch');
+        if (!btn) return;
+        const show = this.mode === 'season' && !this.isTop && this.outs < 3 && !this.afterglow
+            && ['idle', 'result', 'windup'].includes(this.state)
+            && this.balls === 0 && this.strikes === 0 && !this.pinchHitter
+            && !!this.bench && this.usedBench.length < this.bench.length;
+        btn.classList.toggle('hidden', !show);
+    },
+
+    // 代打を選ぶ画面を開く
+    openPinchPanel() {
+        if (this.mode !== 'season' || this.isTop || this.outs >= 3 || this.pinchHitter || this.balls || this.strikes) return;
+        if (!['idle', 'result', 'windup'].includes(this.state)) return;
+        const panel = document.getElementById('pinch-panel');
+        const list = document.getElementById('pinch-list');
+        if (!panel || !list) return;
+        this.clearTimers();
+        GameEngine.ball.visible = false;
+        this.state = 'pinch';
+        this.updatePinchButton();
+        list.innerHTML = '';
+        this.bench.forEach(p => {
+            const used = this.usedBench.includes(p.id);
+            const card = document.createElement('button');
+            card.className = 'pitcher-card' + (used ? ' used' : '');
+            card.disabled = used;
+            card.innerHTML = `
+                <div class="pc-head"><span class="pc-name">${p.name}</span><span class="pc-type">${p.type}</span><span class="pc-tag">${used ? '出場済み' : '控え'}</span></div>
+                <div class="pc-stats">
+                    <span>ミート <b>${this.grade(p.contact)}</b></span>
+                    <span>パワー <b>${this.grade(p.power)}</b></span>
+                </div>
+                <div class="pc-desc">${p.desc}</div>`;
+            if (!used) card.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.sendPinchHitter(p);
+            });
+            list.appendChild(card);
+        });
+        panel.classList.remove('hidden');
+    },
+
+    closePinchPanel() {
+        const panel = document.getElementById('pinch-panel');
+        if (panel) panel.classList.add('hidden');
+    },
+
+    // 代打を出さずに戻る
+    cancelPinch() {
+        this.closePinchPanel();
+        if (this.state !== 'pinch') return;
+        this.state = 'idle';
+        this.updatePinchButton();
+        this.later(() => this.startPitching(true), 600);
+    },
+
+    // 代打を送る
+    sendPinchHitter(p) {
+        if (this.state !== 'pinch' || this.usedBench.includes(p.id)) return;
+        this.closePinchPanel();
+        this.usedBench.push(p.id);
+        this.pinchHitter = { ...p, hitsBefore: this.hits.home };
+        const scoring = !!(this.runners.second || this.runners.third);
+        const lead = this.score.home - this.score.away;
+        const late = this.inning >= this.settings.innings - 1;
+        this.showResult(`代打：${p.name}（${p.type}）`);
+        if (this.settings.commentary) {
+            Commentary.pinchHitter({
+                name: p.name, type: p.type, scoring, late, close: Math.abs(lead) <= 2, behind: lead < 0,
+                last: this.usedBench.length >= this.bench.length
+            });
+        }
+        this.state = 'idle';
+        this.updateUI();
+        this.later(() => this.startPitching(true), 3200);
+    },
+
     // 相手チームの投手交代（あなたの攻撃で、各打席の始めに一度だけ判定）
     // ・最終回以降、1〜3点リードしていれば守護神
     // ・疲れてきた、または打ち込まれた（先発は5点、中継ぎは3点）ら中継ぎ
@@ -2561,6 +2677,7 @@ const Game = {
     // ===== 表示 =====
 
     updateUI() {
+        this.updatePinchButton();
         // 相手の攻撃中に塁に走者がいれば、完全試合ではなくなる
         // （タイブレークで置かれた走者は数えない）
         const onBase = (r) => r && !r.tiebreak;
