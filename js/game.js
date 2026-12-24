@@ -348,6 +348,10 @@ const Game = {
         this.usedBench = [];
         this.pinchHitter = null;
         this.closePinchPanel();
+        // 相手チームの控えの野手
+        this.cpuBench = buildBench(cpuTeam);
+        this.cpuUsedBench = [];
+        this.cpuPinch = null;
         // 相手チームの投手陣
         this.cpuStaff = buildPitchingStaff(cpuTeam);
         this.cpuPitcher = this.cpuStaff[0];
@@ -397,6 +401,7 @@ const Game = {
     // ハーフイニング開始
     startHalfInning() {
         this.pinchHitter = null;
+        this.cpuPinch = null;
         this.outs = 0;
         this.pushWalks = 0; // この回の押し出しの数
         this.resetCount();
@@ -472,6 +477,7 @@ const Game = {
         this.cpuStealChecked = false; // この打席で相手の盗塁を判定したか
         this.cpuChangeChecked = false; // この打席で相手の投手交代を判定したか
         this.autoChangeChecked = false; // この打席で（おまかせの守りの）投手交代を判定したか
+        this.cpuPinchChecked = false; // この打席で相手の代打を判定したか
     },
 
     // ===== プレイヤーの打撃 =====
@@ -756,6 +762,15 @@ const Game = {
             this.pinchHitter = null;
             if (this.hits.home > ph.hitsBefore && this.settings.commentary) Commentary.pinchHitSuccess({ name: ph.name });
         }
+        // 相手の代打もこの打席かぎり。打たれたか、打ち取ったかをひとこと
+        const cph = this.cpuPinch;
+        if (cph) {
+            this.cpuPinch = null;
+            if (this.settings.commentary) {
+                if (this.hits.away > cph.hitsBefore) Commentary.cpuPinchResult({ name: cph.name, hit: true });
+                else if (out) Commentary.cpuPinchResult({ name: cph.name, hit: false });
+            }
+        }
         if (out) this.outs++;
         this.resetCount();
         this.checkNoHitBroken();
@@ -899,6 +914,7 @@ const Game = {
     // 投球の準備（球種とコースの選択待ち）
     readyToPitch() {
         if (this.state === 'over') return;
+        if (this.tryCpuPinch(() => this.readyToPitch())) return;
         if (this.tryCpuSteal(() => this.readyToPitch())) return;
         this.announceNoHitWatch();
         this.state = 'aiming';
@@ -998,7 +1014,7 @@ const Game = {
     cpuBatterReacts() {
         if (this.state !== 'userpitch') return;
         const pitch = this.currentPitch;
-        const bat = this.cpuTeam.stats.batting;
+        const bat = this.cpuBatterTeam.stats.batting;
         const pit = this.pit;
         const edge = Math.max(Math.abs(pitch.x), Math.abs(pitch.y)); // 0 = ど真ん中
 
@@ -1056,7 +1072,7 @@ const Game = {
         const quality = r < great ? 1.5 : r < great + 0.35 ? 1.2 : 0.8;
 
         AudioSystem.batHit();
-        this.processHitResult(this.simulateContact(quality, this.cpuTeam));
+        this.processHitResult(this.simulateContact(quality, this.cpuBatterTeam));
     },
 
     // ストライク/ボールの判定（見逃し時）
@@ -1625,6 +1641,7 @@ const Game = {
 
     cpuAtBat() {
         if (this.state === 'over') return;
+        if (this.tryCpuPinch(() => this.cpuAtBat())) return;
         if (this.tryCpuSteal(() => this.cpuAtBat())) return;
         if (this.tryAutoPitcherChange(() => this.cpuAtBat())) return;
         this.announceNoHitWatch();
@@ -1632,7 +1649,7 @@ const Game = {
         // おまかせの守りでは1打席を約4球として数える
         if (this.mode === 'season') this.pitchCount += 4;
 
-        const bat = this.cpuTeam.stats.batting;
+        const bat = this.cpuBatterTeam.stats.batting;
         const k = this.diff.cpuPower;
         const p = {
             walk: 0.08 * (bat.eye / 75),
@@ -2442,6 +2459,48 @@ const Game = {
         }
         this.updateUI();
         this.later(() => { this.state = 'cpu'; next(); }, 3000);
+        return true;
+    },
+
+    // 相手の打者の打撃力（代打のときはその選手の値）
+    get cpuBatterTeam() {
+        const ph = this.cpuPinch;
+        if (!ph) return this.cpuTeam;
+        const scoring = !!(this.runners.second || this.runners.third);
+        const bonus = scoring ? ph.clutch : 0;
+        const b = this.cpuTeam.stats.batting;
+        // 巧打者などのミートのうまさ（window）は当たりやすさに足す
+        const contact = Math.min(99, ph.contact + bonus + (ph.window - 1) * 40);
+        return { stats: { batting: { ...b, contact, power: ph.power + bonus, eye: ph.eye } } };
+    },
+
+    // 相手チームの代打（相手の攻撃で、各打席の始めに一度だけ判定）
+    // 終盤（最終回の2つ前の回から）に3点差以内で、相手がリードされているか同点のとき。
+    // 得点圏に走者がいれば4割、いなければ2割で送ってくる
+    tryCpuPinch(next) {
+        if (this.mode !== 'season' || !this.isTop || this.cpuPinchChecked || !this.cpuBench) return false;
+        this.cpuPinchChecked = true;
+        const free = this.cpuBench.filter(p => !this.cpuUsedBench.includes(p.id));
+        if (!free.length || this.outs >= 3) return false;
+        const lead = this.score.away - this.score.home;
+        const late = this.inning >= this.settings.innings - 2;
+        const scoring = !!(this.runners.second || this.runners.third);
+        if (!late || lead > 0 || lead < -3) return false;
+        if (Math.random() >= (scoring ? 0.4 : 0.2)) return false;
+
+        // 場面に合う選手を選ぶ（チャンスなら勝負強い選手か切り札、走者なしで負けていれば長距離砲）
+        const want = scoring ? ['代打の切り札', '勝負強い'] : lead < 0 ? ['長距離砲', '代打の切り札'] : ['巧打者', '長距離砲'];
+        const pick = want.map(t => free.find(p => p.type === t)).find(Boolean) || free[0];
+        this.cpuUsedBench.push(pick.id);
+        this.cpuPinch = { ...pick, hitsBefore: this.hits.away };
+        const prevState = this.state;
+        this.state = 'result';
+        this.showResult(`${this.cpuTeam.nickname}：代打 ${pick.name}（${pick.type}）`);
+        if (this.settings.commentary) {
+            Commentary.cpuPinchHitter({ team: this.cpuTeam.name, name: pick.name, type: pick.type, scoring, late: this.inning >= this.settings.innings });
+        }
+        this.updateUI();
+        this.later(() => { this.state = prevState; next(); }, 3000);
         return true;
     },
 

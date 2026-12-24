@@ -307,6 +307,27 @@ const Commentary = {
         this.say(lines, { excited: type === '代打の切り札' || (late && close && scoring) });
     },
 
+    // 相手チームの代打（あなたのチームの守り）
+    // opts: { team, name, type, scoring（得点圏に走者）, late（最終回以降） }
+    cpuPinchHitter({ team = '', name = '', type = '', scoring = false, late = false } = {}) {
+        const lines = [`${team}、ここで代打を送ってきました。`, `バッター、${name}。`];
+        const typeLine = {
+            '長距離砲': '一発のある長距離砲です。甘い球は禁物です。',
+            '巧打者': 'ミートのうまいバッター。しぶとく粘ってきそうです。',
+            '勝負強い': 'チャンスに強いバッターです。ここは要注意。',
+            '代打の切り札': '相手の代打の切り札です。'
+        }[type];
+        if (typeLine) lines.push(typeLine);
+        if (scoring) lines.push(late ? '最終回のピンチ、ここは踏ん張りどころです。' : 'ピンチの場面、しっかり抑えたいところです。');
+        this.say(lines, { excited: false });
+    },
+
+    // 相手の代打の結果（打球の実況のあとに続ける）
+    cpuPinchResult({ name = '', hit = false } = {}) {
+        if (hit) this.say([`代打の${name}に打たれてしまいました。`], { excited: false, queue: true });
+        else this.say([this.pickOne([`代打の${name}を打ち取りました！`, '相手の代打策を封じました！'])], { queue: true });
+    },
+
     // 代打がヒットを打ったとき（打球の実況のあとに続ける）
     pinchHitSuccess({ name = '' } = {}) {
         this.say([this.pickOne([`代打の${name}、見事に期待に応えました！`, '代打起用が当たりました！'])], { queue: true });
