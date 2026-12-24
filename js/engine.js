@@ -283,6 +283,11 @@ const GameEngine = {
         return this.launchFinale({ alternating: 10, pairs: 4, bigs: 5 });
     },
 
+    // 逆転サヨナラ用（18発、約7秒）
+    launchComebackFireworks() {
+        return this.launchFinale({ alternating: 8, pairs: 3, bigs: 4 });
+    },
+
     // サヨナラホームラン用（13発、約6秒）
     launchWalkOffFireworks() {
         return this.launchFinale({ alternating: 6, pairs: 2, bigs: 3 });
