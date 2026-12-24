@@ -290,6 +290,28 @@ const Commentary = {
         this.say(lines, { excited: reason === 'battered' });
     },
 
+    // 代打の実況（あなたのチームの攻撃）
+    // opts: { name, type（長距離砲/巧打者/勝負強い/代打の切り札）, scoring（得点圏に走者）, late（終盤）, close（2点差以内）, behind, last（控えを使い切った） }
+    pinchHitter({ name = '', type = '', scoring = false, late = false, close = false, behind = false, last = false } = {}) {
+        const lines = ['ここで代打です。', `バッター、${name}。`];
+        const typeLine = {
+            '長距離砲': '当たれば一発のある長距離砲。思い切りのいいスイングに期待です。',
+            '巧打者': 'ミートのうまい巧打者。しぶとくつないでいけるか。',
+            '勝負強い': scoring ? 'チャンスに強いバッターです。ここで一本出るか！' : 'チャンスに強いことで知られるバッターです。',
+            '代打の切り札': '代打の切り札が、満を持して登場です！'
+        }[type];
+        if (typeLine) lines.push(typeLine);
+        if (late && close && scoring) lines.push(behind ? '終盤のチャンス、ここが勝負どころです。' : '終盤、追加点がほしい場面です。');
+        else if (scoring) lines.push('得点圏にランナーを置いて、代打の起用です。');
+        if (last) lines.push('これでベンチの野手は使い切りました。');
+        this.say(lines, { excited: type === '代打の切り札' || (late && close && scoring) });
+    },
+
+    // 代打がヒットを打ったとき（打球の実況のあとに続ける）
+    pinchHitSuccess({ name = '' } = {}) {
+        this.say([this.pickOne([`代打の${name}、見事に期待に応えました！`, '代打起用が当たりました！'])], { queue: true });
+    },
+
     // 投手の疲れ（球数がスタミナを超えたとき、一度だけ）
     pitcherTired({ name = '', count = 0 } = {}) {
         this.say([`${name}、これが${count}球目。球威が落ちてきました。`, 'そろそろ交代も考える場面か。'], { excited: false, queue: true });

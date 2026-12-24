@@ -136,6 +136,7 @@
                 <div id="running-controls" class="controls-panel hidden">
                     <button class="btn btn-action" id="btn-steal">ステール</button>
                     <button class="btn btn-action" id="btn-bunt">バント</button>
+                    <button class="btn btn-action hidden" id="btn-pinch">代打</button>
                     <button class="btn btn-action hidden" id="btn-quit">終了する</button>
                 </div>
             </div>
@@ -152,6 +153,13 @@
                 <div class="pitcher-panel-title">投手交代 ― だれに代えますか？</div>
                 <div id="pitcher-list"></div>
                 <button class="btn btn-secondary" id="btn-pitcher-cancel">このまま続投</button>
+            </div>
+
+            <!-- 代打 -->
+            <div id="pinch-panel" class="hidden">
+                <div class="pitcher-panel-title">代打 ― だれを送りますか？</div>
+                <div id="pinch-list"></div>
+                <button class="btn btn-secondary" id="btn-pinch-cancel">このまま打つ</button>
             </div>
 
             <!-- メッセージ表示 -->

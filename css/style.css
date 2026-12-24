@@ -1024,7 +1024,8 @@ input[type="text"] {
     color: #ffd166;
 }
 
-#pitcher-panel {
+#pitcher-panel,
+#pinch-panel {
     position: absolute;
     inset: 8px;
     z-index: 150;
@@ -1039,7 +1040,8 @@ input[type="text"] {
     gap: 8px;
 }
 
-#pitcher-panel.hidden {
+#pitcher-panel.hidden,
+#pinch-panel.hidden {
     display: none;
 }
 
@@ -1050,7 +1052,8 @@ input[type="text"] {
     text-align: center;
 }
 
-#pitcher-list {
+#pitcher-list,
+#pinch-list {
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1118,4 +1121,10 @@ input[type="text"] {
 .pc-desc {
     font-size: 12px;
     opacity: 0.75;
+}
+
+/* 走塁ボタンが3つ並んでも1行に収める */
+#running-controls .btn-action {
+    white-space: nowrap;
+    padding: 12px 4px;
 }
