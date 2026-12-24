@@ -2160,6 +2160,28 @@ const Game = {
         }
     },
 
+    // スクイズ失敗
+    // kind: 'home'  打球が強く、本塁へ送球されて三塁ランナーがタッチアウト（打者は一塁へ、ほかの走者は1つ進む）
+    //       'popup' 小フライになって捕られ、飛び出した三塁ランナーも戻れずダブルプレー
+    squeezeFail(kind) {
+        const r = this.runners;
+        AudioSystem.out(); this.crowdReact('out');
+        this.outs++; // 三塁ランナー
+        if (kind === 'home') {
+            this.runners = { first: { name: 'Batter' }, second: r.first, third: r.second };
+        } else {
+            this.runners = { first: r.first, second: r.second, third: null };
+        }
+        const threeOuts = this.outs + (kind === 'popup' ? 1 : 0) >= 3;
+        if (this.settings.commentary) Commentary.squeezeFail({ kind, threeOuts });
+        if (kind === 'home') {
+            // ワンアウトまでの場面なので、ここでスリーアウトにはならない
+            this.endPlateAppearance('スクイズ失敗 本塁タッチアウト', {});
+        } else {
+            this.endPlateAppearance('スクイズ失敗 ダブルプレー', { out: true });
+        }
+    },
+
     // バント（投球中のみ）
     handleBunt() {
         if (this.mode !== 'season' || this.isTop || this.state !== 'pitching' || this.currentPitch.swung) return;
@@ -2193,6 +2215,12 @@ const Game = {
         if (!safe && this.outs >= 2) {
             if (this.settings.commentary) Commentary.bunt({ kind: 'thirdOut', runnerHome: !!r.third });
             this.endPlateAppearance(r.third ? 'バント アウト 得点は認められず' : 'バント アウト', { out: true });
+            return;
+        }
+
+        // スクイズ失敗（三塁に走者がいてワンアウトまで。バントが転がっても3割は失敗）
+        if (!safe && r.third && this.outs < 2 && Math.random() < 0.3) {
+            this.squeezeFail(Math.random() < 0.6 ? 'home' : 'popup');
             return;
         }
 

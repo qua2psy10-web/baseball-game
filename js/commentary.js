@@ -226,6 +226,19 @@ const Commentary = {
 
     // バントの実況（バントはあなたのチームだけ）
     // opts: { kind: foul/safety/sacrifice/out, runs（スクイズの点）, walkOff, threeOuts }
+    // スクイズ失敗の実況（あなたのチームの攻撃）
+    // opts: { kind（'home' 本塁でタッチアウト / 'popup' 小フライでダブルプレー）, threeOuts }
+    squeezeFail({ kind = 'home', threeOuts = false } = {}) {
+        const lines = kind === 'home'
+            ? ['スクイズ！', 'しかし打球が強い！ピッチャーが捕って、すぐホームへ！',
+                'タッチアウト！三塁ランナー、本塁で刺されました！', 'スクイズ失敗です。']
+            : ['スクイズ！', 'あーっと、打ち上げてしまった！小フライ、捕られた！',
+                '三塁ランナーは飛び出している！戻れない、ダブルプレー！', 'スクイズ失敗、痛いダブルプレーです。'];
+        if (threeOuts) lines.push('スリーアウト、チェンジです。');
+        else lines.push(this.pickOne(['チャンスを生かせませんでした。', '作戦は見破られていたか。']));
+        this.say(lines, { excited: false });
+    },
+
     bunt({ kind = 'sacrifice', runs = 0, walkOff = false, threeOuts = false, runnerHome = false } = {}) {
         if (kind === 'foul') {
             this.say([this.pickOne(['バントはファウル。', '転がせません、ファウルです。'])], { excited: false });
