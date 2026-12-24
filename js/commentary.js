@@ -269,6 +269,24 @@ const Commentary = {
         this.say(lines, { excited: type === '守護神' });
     },
 
+    // 相手チームの投手交代（あなたのチームの攻撃中）
+    // opts: { team, from, to, type, reason（'save' 守護神投入 / 'tired' 疲れ / 'battered' 打ち込まれた）, count, runs, maxKmh, best }
+    cpuPitcherChange({ team = '', from = '', to = '', type = '', reason = 'tired', count = 0, runs = 0, maxKmh = 145, best = '' } = {}) {
+        const lines = [`${team}、ここでピッチャーの交代です。`];
+        if (reason === 'save') lines.push('リードを守りに、抑えを送り込んできました。');
+        else if (reason === 'battered') lines.push(`${runs}点を失った${from}、たまらずマウンドを降ります。`, '打線がピッチャーを引きずり降ろしました！');
+        else lines.push(`${from}は${count}球、球威が落ちたところで降板です。`);
+        lines.push(`${from}に代わりまして、${to}。`);
+        const typeLine = {
+            '速球派': `最速${maxKmh}キロの速球派です。振り遅れないようにしたい。`,
+            '技巧派': `コントロールのいい技巧派。${best}に気をつけたいところです。`,
+            '変化球派': `${best}がよく曲がるピッチャーです。`,
+            '守護神': `相手の守護神、${to}。得意の${best}をどう打つか、ここが正念場です。`
+        }[type];
+        if (typeLine) lines.push(typeLine);
+        this.say(lines, { excited: reason === 'battered' });
+    },
+
     // 投手の疲れ（球数がスタミナを超えたとき、一度だけ）
     pitcherTired({ name = '', count = 0 } = {}) {
         this.say([`${name}、これが${count}球目。球威が落ちてきました。`, 'そろそろ交代も考える場面か。'], { excited: false, queue: true });
