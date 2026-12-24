@@ -428,7 +428,7 @@ const Commentary = {
     // opts: { ours（あなたの打者が歩かされた）, runs, walkOff, loaded }
     // opts（追加）: { team（相手チーム名）, outs, bases（敬遠のあとの塁）, pinch（代打の名前）, inning, tying / goAhead（押し出しの1点が同点・勝ち越し） }
     // 読み上げにかかるおおよその時間（ms）を返す
-    intentionalWalk({ ours = true, runs = 0, walkOff = false, loaded = false, team = '', outs = 0, bases = [], pinch = '', inning = 9, tying = false, goAhead = false } = {}) {
+    intentionalWalk({ ours = true, runs = 0, walkOff = false, loaded = false, team = '', outs = 0, bases = [], pinch = '', pinchType = '', inning = 9, tying = false, goAhead = false } = {}) {
         const names = { first: '一', second: '二', third: '三' };
         const where = bases.length === 3 ? '満塁' : bases.map(b => names[b]).join('、') + '塁';
         const count = outs === 0 ? 'ノーアウト' : outs === 1 ? 'ワンアウト' : 'ツーアウト';
@@ -437,7 +437,10 @@ const Commentary = {
         if (ours) {
             // あなたの打者が歩かされた
             lines = ['ここで相手ベンチが動きました。', team ? `${team}、申告敬遠です！` : '申告敬遠です！'];
-            lines.push(pinch ? `代打${pinch}との勝負を避けました！` : this.pickOne(['勝負を避けました！', 'この打者との勝負を避けました！']));
+            lines.push(!pinch ? this.pickOne(['勝負を避けました！', 'この打者との勝負を避けました！'])
+                : pinchType === '長距離砲' ? `一発のある代打${pinch}との勝負を避けました！`
+                : pinchType === '代打の切り札' ? `代打の切り札、${pinch}との勝負を避けました！`
+                : `代打${pinch}との勝負を避けました！`);
             if (walkOff) lines.push('押し出しでサヨナラ！', 'まさかの幕切れです！');
             else if (runs > 0) lines.push(tying ? '押し出しで同点！' : goAhead ? '押し出しで勝ち越し！' : '押し出しで1点が入ります！');
             else if (bases.length === 3) lines.push(`${count}満塁。`, outs < 2 ? '内野ゴロでホームゲッツーを狙う、満塁策です。' : 'どこでもアウトが取れる、満塁策です。', '次のバッターに期待がかかります！');

@@ -1805,17 +1805,25 @@ const Game = {
 
     // ===== 敬遠 =====
 
-    // 相手ベンチが敬遠を選ぶか（あなたの打席の初球の前）。
-    // 終盤（最終回の1つ前から）の1点差以内、一塁が空いていて得点圏に走者がいるとき
+    // 相手ベンチが敬遠を選ぶか（あなたの打席の初球の前）。一塁が空いていて得点圏に走者がいるときだけ
+    // ・終盤（最終回の1つ前の回から）の1点差以内：35%
+    // ・中盤以降（最終回の3つ前の回から）の1点差以内で二、三塁：20%
+    // ・終盤（最終回の2つ前の回から）の1点差以内で、長距離砲・代打の切り札が代打に出てきたら +15%
+    // （2点差以上で歩かせると、同点や逆転の走者を増やすことになるので敬遠しない）
     shouldCpuWalk() {
         if (this.mode !== 'season' || this.isTop) return false;
         if (this.balls !== 0 || this.strikes !== 0 || this.ibbChecked) return false;
         this.ibbChecked = true; // 1打席1回だけ判定
         const r = this.runners;
         if (r.first || !(r.second || r.third)) return false;
-        if (this.inning < this.settings.innings - 1) return false;
-        if (Math.abs(this.score.home - this.score.away) > 1) return false;
-        return Math.random() < 0.35;
+        const n = this.settings.innings;
+        const diff = Math.abs(this.score.home - this.score.away);
+        let chance = 0;
+        if (this.inning >= n - 1 && diff <= 1) chance = 0.35;
+        else if (this.inning >= Math.max(2, n - 3) && diff <= 1 && r.second && r.third) chance = 0.2;
+        const ph = this.pinchHitter;
+        if (ph && this.inning >= n - 2 && diff <= 1 && (ph.type === '長距離砲' || ph.type === '代打の切り札')) chance += 0.15;
+        return chance > 0 && Math.random() < chance;
     },
 
     // あなたの投手が敬遠する（打席の初球の前だけ）
@@ -1845,7 +1853,7 @@ const Game = {
             wait = Commentary.intentionalWalk({
                 ours, runs, walkOff, loaded, team: this.cpuTeam.name, outs: this.outs,
                 bases: ['first', 'second', 'third'].filter(b => this.runners[b]),
-                pinch: pinch ? pinch.name : '', inning: this.inning,
+                pinch: pinch ? pinch.name : '', pinchType: pinch ? pinch.type : '', inning: this.inning,
                 tying: runs > 0 && before === -1, goAhead: runs > 0 && before === 0
             });
         }
