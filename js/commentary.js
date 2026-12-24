@@ -645,6 +645,51 @@ const Commentary = {
         this.say(lines, { queue: true });
     },
 
+    // 進塁打（内野ゴロの間に走者が進む）
+    // opts: { ours（あなたの攻撃）, kind: score（三塁走者生還）/ third（二塁→三塁）/ second（一塁→二塁）, direction,
+    //         walkOff, outs（アウト後）, tying / goAhead（同点・勝ち越しの1点）, late（終盤）, scoring（得点圏に走者が残る） }
+    //         first（試合最初の得点）, bases（プレー後に走者のいる塁）
+    advanceOnOut({ ours = true, kind = 'third', direction = null, walkOff = false, outs = 1, tying = false, goAhead = false, late = false, first = false, bases = [] } = {}) {
+        const names = { first: '一', second: '二', third: '三' };
+        const where = bases.length === 3 ? '満塁' : bases.map(b => names[b]).join('、') + '塁';
+        const fielder = direction === null || direction === undefined
+            ? this.pickOne(['セカンド', 'ショート', 'ファースト'])
+            : direction < -20 ? 'サード' : direction < 0 ? 'ショート' : direction < 20 ? 'セカンド' : 'ファースト';
+        const count = outs === 1 ? 'ワンアウト' : 'ツーアウト';
+        if (ours) {
+            const lines = [`${fielder}ゴロ。一塁はアウト。`];
+            if (kind === 'score') {
+                lines.push('その間に三塁ランナーがホームイン！', '内野ゴロの間に1点！');
+                if (walkOff) lines.push('サヨナラ！', '最後は内野ゴロの間に決めました！');
+                else if (tying) lines.push('同点に追いつきました！');
+                else if (first) lines.push('先制点です！');
+                else if (goAhead) lines.push(late ? '終盤に大きな勝ち越し点です！' : '勝ち越しました！');
+                else lines.push('アウトひとつと引き換えに、きっちり1点です。');
+                this.say(lines);
+                return;
+            }
+            if (kind === 'third') {
+                lines.push('その間に二塁ランナーは三塁へ。', direction !== null && direction > 0 ? '右方向へ転がして、きっちり進塁打です！' : 'しぶとく進塁打です！');
+                lines.push(outs === 1 ? `ワンアウト${where}。犠牲フライでも1点の場面です。` : `ツーアウト${where}。あと一本がほしいところです。`);
+            } else {
+                lines.push('その間に一塁ランナーは二塁へ。', '進塁打で、得点圏にランナーを進めました。', `${count}${where}です。`);
+            }
+            this.say(lines, { excited: false });
+            return;
+        }
+        // 相手の進塁打（落ち着いた声）
+        const lines = [`${fielder}ゴロ。一塁でアウトにしました。`];
+        if (kind === 'score') {
+            lines.push('しかし、その間に三塁ランナーがホームイン。');
+            lines.push(tying ? '同点に追いつかれました。' : first ? '先制点を許しました。' : goAhead ? '勝ち越しを許しました。' : '内野ゴロの間に1点を失いました。');
+        } else if (kind === 'third') {
+            lines.push('その間に、二塁ランナーは三塁へ進みました。', `${count}${where}。${outs === 1 ? '外野フライでも1点の場面、気をつけたいところです。' : 'ここはしのぎたいところです。'}`);
+        } else {
+            lines.push('その間に、一塁ランナーは二塁へ。', `${count}${where}。得点圏にランナーを進められました。`);
+        }
+        this.say(lines, { excited: false });
+    },
+
     // サヨナラ勝ちで試合が終わったときの締めの実況（プレーの実況のあとに続ける）
     // opts: { team（あなたのチーム名）, home, away（最終スコア）, inning, extra（延長か） }
     // flip: 決めた一打がリードされた状態からの逆転, comeback: 試合中に一度でもリードされていた, deficit: 最大の点差

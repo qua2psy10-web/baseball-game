@@ -770,6 +770,7 @@ const Game = {
                 if (this.tryError(0.05, 'ground', result.direction)) return;
                 if (this.tryRundown(0.25)) return;
                 if (this.tryDoublePlay(0.45, result.direction)) return;
+                if (this.tryAdvanceOnOut(result.direction)) return;
                 AudioSystem.out(); this.crowdReact('out');
                 this.endPlateAppearance('内野ゴロ アウト', { out: true });
                 return;
@@ -1767,6 +1768,7 @@ const Game = {
             if (this.tryDoublePlay(0.25)) return;
             if (this.trySacFly(0.3)) return;
             if (this.tryTagUp(0.2)) return;
+            if (Math.random() < 0.5 && this.tryAdvanceOnOut(null)) return;
             AudioSystem.out(); this.crowdReact('out');
             this.endPlateAppearance(`${name}：凡打`, { out: true });
         }
@@ -2054,6 +2056,54 @@ const Game = {
         }
         const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
         this.endPlateAppearance(`${name}フライ アウト（タッチアップで三塁へ）`, { out: true });
+        return true;
+    },
+
+    // 進塁打（内野ゴロで打者はアウト、その間に走者が進む）。2アウト未満で走者がいるとき。起きたら true
+    // 三塁走者は35%で生還。二塁走者は右方向のゴロなら75%、それ以外は35%で三塁へ。一塁走者だけなら50%で二塁へ
+    tryAdvanceOnOut(direction = null) {
+        if (this.mode !== 'season' || this.outs >= 2) return false;
+        const r = this.runners;
+        if (!r.first && !r.second && !r.third) return false;
+        const right = direction === null ? Math.random() < 0.5 : direction > 0;
+        let kind = null;
+        if (r.third && Math.random() < 0.35) kind = 'score';
+        else if (r.second && !r.third && Math.random() < (right ? 0.75 : 0.35)) kind = 'third';
+        else if (r.first && !r.second && Math.random() < 0.5) kind = 'second';
+        if (!kind) return false;
+
+        const side = this.battingSide;
+        const before = side === 'home' ? this.score.home - this.score.away : this.score.away - this.score.home;
+        let runs = 0;
+        if (kind === 'score') {
+            runs = 1;
+            this.runners.third = null;
+            // 後ろの走者も詰まっていれば押し出されるように進む
+            if (r.second) { this.runners.third = r.second; this.runners.second = null; }
+            if (r.first && !this.runners.second) { this.runners.second = r.first; this.runners.first = null; }
+            this.addRuns(side, 1);
+        } else if (kind === 'third') {
+            this.runners.third = r.second; this.runners.second = null;
+            if (r.first) { this.runners.second = r.first; this.runners.first = null; }
+        } else {
+            this.runners.second = r.first; this.runners.first = null;
+        }
+        AudioSystem.out();
+        this.crowdReact(side === 'home' ? 'hit' : 'out');
+        if (this.settings.commentary) {
+            const last = this.inning >= this.settings.innings;
+            const walkOff = runs > 0 && side === 'home' && last && this.score.home > this.score.away;
+            Commentary.advanceOnOut({
+                ours: side === 'home', kind, direction, walkOff, outs: this.outs + 1,
+                tying: runs > 0 && before === -1, goAhead: runs > 0 && before === 0,
+                late: last || this.inning >= this.settings.innings - 2,
+                first: runs > 0 && this.score.home + this.score.away === 1,
+                bases: ['first', 'second', 'third'].filter(b => this.runners[b])
+            });
+        }
+        const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+        const label = kind === 'score' ? `${name}内野ゴロの間に1点` : kind === 'third' ? `${name}進塁打（走者三塁へ）` : `${name}進塁打（走者二塁へ）`;
+        this.endPlateAppearance(label, { out: true });
         return true;
     },
 
