@@ -428,6 +428,7 @@ const Game = {
         this.strikes = 0;
         this.pickoffs = 0; // この打席の牽制の回数
         this.ibbChecked = false; // この打席で相手の敬遠を判定したか
+        this.cpuStealChecked = false; // この打席で相手の盗塁を判定したか
     },
 
     // ===== プレイヤーの打撃 =====
@@ -825,6 +826,7 @@ const Game = {
     // 投球の準備（球種とコースの選択待ち）
     readyToPitch() {
         if (this.state === 'over') return;
+        if (this.tryCpuSteal(() => this.readyToPitch())) return;
         this.announceNoHitWatch();
         this.state = 'aiming';
         GameEngine.resetFielders();
@@ -1533,6 +1535,7 @@ const Game = {
 
     cpuAtBat() {
         if (this.state === 'over') return;
+        if (this.tryCpuSteal(() => this.cpuAtBat())) return;
         this.announceNoHitWatch();
         this.state = 'cpu';
 
@@ -2149,7 +2152,11 @@ const Game = {
             this.runners[base] = null;
             this.outs++;
             this.showResult('盗塁失敗…');
-            if (this.settings.commentary) Commentary.steal({ success: false, to: nextOf[base], threeOuts: this.outs >= 3 });
+            if (this.settings.commentary) {
+                // スリーアウトで試合が終わるか（最終回以降の裏で負けているとき）
+                const gameOver = this.outs >= 3 && this.inning >= this.settings.innings && this.score.home < this.score.away;
+                Commentary.steal({ success: false, to: nextOf[base], threeOuts: this.outs >= 3, gameOver, scoring: base !== 'first' });
+            }
             this.updateUI();
             if (this.outs >= 3) {
                 this.clearTimers();
@@ -2180,6 +2187,46 @@ const Game = {
         } else {
             this.endPlateAppearance('スクイズ失敗 ダブルプレー', { out: true });
         }
+    },
+
+    // 相手チームの盗塁（相手の攻撃で、各打席の始めに一度だけ判定）
+    // 一塁走者の二盗（二塁が空いているとき）か、二塁走者の三盗（三塁が空いているとき）
+    // 走ったら true を返し、結果を見せたあと next() で打席に戻る
+    tryCpuSteal(next) {
+        if (this.mode !== 'season' || !this.isTop || this.outs >= 3 || this.cpuStealChecked) return false;
+        this.cpuStealChecked = true;
+        const r = this.runners;
+        const base = r.first && !r.second ? 'first' : r.second && !r.third ? 'second' : null;
+        if (!base || Math.random() >= (base === 'first' ? 0.08 : 0.03)) return false;
+
+        const to = base === 'first' ? 'second' : 'third';
+        const speed = this.cpuTeam.stats.fielding.range;
+        const arm = this.playerTeam.stats.fielding.arm;
+        const rate = (to === 'third' ? 0.5 : 0.65) + (speed - 70) * 0.01 - (arm - 70) * 0.01;
+        const prevState = this.state;
+        this.state = 'result';
+        if (Math.random() < rate) {
+            this.runners[to] = r[base];
+            this.runners[base] = null;
+            this.showResult(`${this.cpuTeam.nickname}：盗塁成功`);
+            if (this.settings.commentary) Commentary.cpuSteal({ success: true, to });
+            this.updateUI();
+            this.later(() => { this.state = prevState; next(); }, 2200);
+            return true;
+        }
+        this.runners[base] = null;
+        this.outs++;
+        AudioSystem.out(); this.crowdReact('out');
+        this.showResult('盗塁阻止！');
+        if (this.settings.commentary) Commentary.cpuSteal({ success: false, to, threeOuts: this.outs >= 3 });
+        this.updateUI();
+        if (this.outs >= 3) {
+            this.resetCount();
+            this.later(() => this.endHalfInning(), 2200);
+        } else {
+            this.later(() => { this.state = prevState; next(); }, 2200);
+        }
+        return true;
     },
 
     // バント（投球中のみ）
