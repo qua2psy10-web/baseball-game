@@ -1140,3 +1140,39 @@ input[type="text"] {
 .defense-row .btn-pickoff {
     flex: 1 1 calc(50% - 3px);
 }
+
+/* 試合結果の打撃成績 */
+.lineup-box {
+    margin-top: 12px;
+    font-size: 13px;
+    text-align: left;
+}
+
+.lineup-title {
+    font-weight: bold;
+    margin-bottom: 6px;
+    text-align: center;
+}
+
+.lineup-row {
+    display: grid;
+    grid-template-columns: 1.2em 1.4em 4.2em auto 1fr;
+    gap: 4px;
+    padding: 2px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.lu-ab {
+    text-align: right;
+}
+
+.lu-note {
+    color: #ffd54f;
+}
+
+.lineup-hero {
+    margin-top: 10px;
+    text-align: center;
+    font-weight: bold;
+    color: #ffd54f;
+}

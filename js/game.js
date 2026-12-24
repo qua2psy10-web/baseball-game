@@ -372,6 +372,10 @@ const Game = {
         this.defBench = { home: buildDefenseBench(playerTeam), away: buildDefenseBench(cpuTeam) };
         this.defIn = { home: [], away: [] };
         this.closeDefPanel();
+        // 打順（スタメンの9人。あなたのチームと相手チームで名前が重ならないようにする）
+        this.lineup = { home: buildLineup(playerTeam) };
+        this.lineup.away = buildLineup(cpuTeam, this.lineup.home.map(p => p.name));
+        this.order = { home: 0, away: 0 }; // いま打席に立つ打順（0〜8）
         // 相手チームの投手陣
         this.cpuStaff = buildPitchingStaff(cpuTeam);
         this.cpuPitcher = this.cpuStaff[0];
@@ -504,6 +508,62 @@ const Game = {
         this.autoChangeChecked = false; // この打席で（おまかせの守りの）投手交代を判定したか
         this.cpuPinchChecked = false; // この打席で相手の代打を判定したか
         this.cpuBuntChecked = false; // この打席で相手の送りバントを判定したか
+        this.batterIntroduced = false; // この打席の打者を紹介したか
+        // 打席の始めの安打数と得点（打席の成績を数えるため）
+        this.paStart = this.hits && this.score ? { hits: { ...this.hits }, score: { ...this.score } } : null;
+    },
+
+    // いま打席に立っている打者（打順の選手。代打のときも打順の選手を返す）
+    get currentBatter() {
+        if (!this.lineup) return null;
+        const side = this.battingSide;
+        return this.lineup[side][this.order[side]];
+    },
+
+    // 相手の打者の表示名（結果の表示に使う）
+    get cpuBatterTag() {
+        if (this.cpuPinch) return `${this.cpuTeam.nickname} 代打${this.cpuPinch.name}`;
+        const b = this.mode === 'season' ? this.currentBatter : null;
+        return b ? `${this.cpuTeam.nickname} ${b.name}` : this.cpuTeam.nickname;
+    },
+
+    // 打席が終わったときに、打者の成績をつけて打順を1つ進める
+    recordPlateAppearance(message) {
+        if (this.mode !== 'season' || !this.lineup || !this.paStart) return;
+        const side = this.battingSide;
+        const pinch = side === 'home' ? this.pinchHitter : this.cpuPinch;
+        const hit = this.hits[side] > this.paStart.hits[side];
+        const runs = Math.max(0, this.score[side] - this.paStart.score[side]);
+        const msg = message || '';
+        // 四死球・敬遠・犠打・犠飛は打数に数えない。エラーの間の得点は打点にしない
+        const noAb = !hit && /フォアボール|デッドボール|死球|敬遠|犠牲|送りバント|スクイズ成功|打撃妨害/.test(msg);
+        if (!pinch) {
+            const b = this.currentBatter;
+            b.pa++;
+            if (!noAb) b.ab++;
+            if (hit) b.h++;
+            if (hit && (!message || /ホームラン/.test(msg))) b.hr++;
+            if (!/エラー/.test(msg)) b.rbi += runs;
+        }
+        this.order[side] = (this.order[side] + 1) % 9;
+        this.paStart = null;
+    },
+
+    // 打席に入る打者を紹介する（打席の最初の1球の前に1回だけ）
+    introduceBatter() {
+        if (this.mode !== 'season' || this.batterIntroduced || !this.lineup) return;
+        this.batterIntroduced = true;
+        this.updateUI();
+        const ours = this.battingSide === 'home';
+        // 代打は代打の実況で紹介している
+        if (!this.settings.commentary || (ours ? this.pinchHitter : this.cpuPinch)) return;
+        const b = this.currentBatter;
+        Commentary.batterIntro({
+            ours, slot: b.slot, name: b.name, posName: b.posName, type: b.type,
+            pa: b.pa, ab: b.ab, h: b.h, hr: b.hr, rbi: b.rbi,
+            scoring: !!(this.runners.second || this.runners.third),
+            team: ours ? '' : this.cpuTeam.name
+        });
     },
 
     // ===== プレイヤーの打撃 =====
@@ -519,6 +579,7 @@ const Game = {
         }
         if (!noPickoff && this.tryBalk()) return;
         if (this.shouldCpuWalk()) { this.intentionalWalk(); return; }
+        this.introduceBatter();
         this.state = 'windup';
         GameEngine.resetFielders();
         GameEngine.animations.pitcher.windup = true;
@@ -789,6 +850,7 @@ const Game = {
     // wait: 次の打者へ進むまでの時間（ms）。長い実況を最後まで聞かせたいときに指定する
     endPlateAppearance(message, { out, afterglow, wait }) {
         this.state = 'result';
+        this.recordPlateAppearance(message);
         // 代打はこの打席かぎり。ヒットを打ったらひとこと添える
         const ph = this.pinchHitter;
         if (ph) {
@@ -974,6 +1036,7 @@ const Game = {
         if (this.tryCpuSteal(() => this.readyToPitch())) return;
         if (this.tryCpuBunt()) return;
         this.announceNoHitWatch();
+        this.introduceBatter();
         this.state = 'aiming';
         GameEngine.resetFielders();
         this.updateUI();
@@ -1735,7 +1798,7 @@ const Game = {
         const side = 'away';
         let r = Math.random();
         const pick = (key) => { if (r < p[key]) return true; r -= p[key]; return false; };
-        const name = this.cpuTeam.nickname;
+        const name = this.cpuBatterTag;
 
         if (pick('walk')) {
             const pushed = this.forceAdvance(side);
@@ -1799,7 +1862,7 @@ const Game = {
             const walkOff = side === 'home' && runs > 0 && this.inning >= this.settings.innings && this.score.home > this.score.away;
             Commentary.error({ ours: side === 'home', kind, direction, runs, walkOff });
         }
-        const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+        const name = side === 'home' ? '' : `${this.cpuBatterTag}：`;
         this.endPlateAppearance(`${name}エラーで出塁`, {});
         return true;
     },
@@ -1862,7 +1925,7 @@ const Game = {
                 tying: runs > 0 && before === -1, goAhead: runs > 0 && before === 0
             });
         }
-        const name = ours ? '' : `${this.cpuTeam.nickname}：`;
+        const name = ours ? '' : `${this.cpuBatterTag}：`;
         this.endPlateAppearance(runs ? `${name}敬遠で押し出し` : `${name}敬遠`, { wait });
     },
 
@@ -1977,6 +2040,7 @@ const Game = {
         const before = ours ? this.score.home - this.score.away : this.score.away - this.score.home;
         this.runners = { first: null, second: r.first, third: r.second };
         this.addRuns(side, runs);
+        if (this.paStart) this.paStart.score[side] += runs; // 打者の打点にはしない
         GameEngine.animations.pitcher.windup = false;
         AudioSystem.ball();
         this.crowdReact('hit');
@@ -2018,6 +2082,7 @@ const Game = {
         const before = ours ? this.score.home - this.score.away : this.score.away - this.score.home;
         this.runners = { first: null, second: r.first, third: r.second };
         this.addRuns(side, runs);
+        if (this.paStart) this.paStart.score[side] += runs; // 打者の打点にはしない
         this.crowdReact('hit');
         // 実況を最後まで聞かせてから次の投球へ
         let wait = 2200;
@@ -2057,7 +2122,7 @@ const Game = {
             if (this.settings.commentary) {
                 Commentary.droppedThirdOut({ ours: side === 'home', outs: this.outs + 1, loaded: !!(this.runners.first && this.runners.second && this.runners.third) });
             }
-            const who = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+            const who = side === 'home' ? '' : `${this.cpuBatterTag}：`;
             this.endPlateAppearance(`${who}振り逃げならず 三振`, { out: true });
             return true;
         }
@@ -2067,7 +2132,7 @@ const Game = {
             const walkOff = side === 'home' && runs > 0 && this.inning >= this.settings.innings && this.score.home > this.score.away;
             Commentary.droppedThird({ ours: side === 'home', runs, walkOff });
         }
-        const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+        const name = side === 'home' ? '' : `${this.cpuBatterTag}：`;
         this.endPlateAppearance(`${name}振り逃げ！`, {});
         return true;
     },
@@ -2086,7 +2151,7 @@ const Game = {
             if (this.settings.commentary) {
                 Commentary.tagUp({ ours: side === 'home', base: 'home', out: true, direction, threeOuts: this.outs + 1 >= 3 });
             }
-            const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+            const name = side === 'home' ? '' : `${this.cpuBatterTag}：`;
             this.endPlateAppearance(`${name}タッチアップ ホームでアウト`, { out: true });
             return true;
         }
@@ -2097,7 +2162,7 @@ const Game = {
             const walkOff = side === 'home' && this.inning >= this.settings.innings && this.score.home > this.score.away;
             Commentary.sacFly({ ours: side === 'home', direction, walkOff });
         }
-        const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+        const name = side === 'home' ? '' : `${this.cpuBatterTag}：`;
         this.endPlateAppearance(`${name}犠牲フライ！`, { out: true });
         return true;
     },
@@ -2114,7 +2179,7 @@ const Game = {
         if (this.settings.commentary) {
             Commentary.tagUp({ ours: side === 'home', base: 'third', out: false, direction });
         }
-        const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+        const name = side === 'home' ? '' : `${this.cpuBatterTag}：`;
         this.endPlateAppearance(`${name}フライ アウト（タッチアップで三塁へ）`, { out: true });
         return true;
     },
@@ -2161,7 +2226,7 @@ const Game = {
                 bases: ['first', 'second', 'third'].filter(b => this.runners[b])
             });
         }
-        const name = side === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+        const name = side === 'home' ? '' : `${this.cpuBatterTag}：`;
         const label = kind === 'score' ? `${name}内野ゴロの間に1点` : kind === 'third' ? `${name}進塁打（走者三塁へ）` : `${name}進塁打（走者二塁へ）`;
         this.endPlateAppearance(label, { out: true });
         return true;
@@ -2189,7 +2254,7 @@ const Game = {
             const walkOff = !out && ours && this.inning >= this.settings.innings && this.score.home > this.score.away;
             Commentary.rundown({ ours, out, walkOff, threeOuts: this.outs >= 3 });
         }
-        const name = ours ? '' : `${this.cpuTeam.nickname}：`;
+        const name = ours ? '' : `${this.cpuBatterTag}：`;
         this.endPlateAppearance(out ? `${name}挟殺プレーでアウト` : `${name}挟殺プレーの間に生還！`, {});
         return true;
     },
@@ -2207,7 +2272,7 @@ const Game = {
             AudioSystem.out();
             this.crowdReact(ours ? 'hit' : 'out');
             if (this.settings.commentary) Commentary.breakUpDoublePlay({ ours, direction });
-            const name = ours ? '' : `${this.cpuTeam.nickname}：`;
+            const name = ours ? '' : `${this.cpuBatterTag}：`;
             this.endPlateAppearance(`${name}ゲッツー崩し！ 打者は一塁セーフ`, {});
             return true;
         }
@@ -2217,7 +2282,7 @@ const Game = {
         if (this.settings.commentary) {
             Commentary.doublePlay({ ours: this.battingSide !== 'home', direction, threeOuts: this.outs + 1 >= 3 });
         }
-        const name = this.battingSide === 'home' ? '' : `${this.cpuTeam.nickname}：`;
+        const name = this.battingSide === 'home' ? '' : `${this.cpuBatterTag}：`;
         this.endPlateAppearance(`${name}ダブルプレー！`, { out: true });
         return true;
     },
@@ -2390,8 +2455,28 @@ const Game = {
                     <span>${this.playerTeam.nickname} 安打: ${this.hits.home}</span>
                     <span>${this.cpuTeam.nickname} 安打: ${this.hits.away}</span>
                 </div>
+                ${this.lineupResultHtml(won)}
             `;
         }
+    },
+
+    // 試合結果の画面に出す、あなたのチームの打撃成績（勝ったときはヒーローも）
+    lineupResultHtml(won) {
+        if (this.mode !== 'season' || !this.lineup) return '';
+        const line = (b) => [b.h ? `${b.h}安打` : '', b.hr ? `${b.hr}本塁打` : '', b.rbi ? `${b.rbi}打点` : ''].filter(Boolean).join(' ');
+        const rows = this.lineup.home.map(b => `
+            <div class="lineup-row">
+                <span class="lu-slot">${b.slot}</span><span class="lu-pos">${b.pos}</span><span class="lu-name">${this.escapeHtml(b.name)}</span>
+                <span class="lu-ab">${b.ab}打数${b.h}安打</span><span class="lu-note">${[b.hr ? `${b.hr}本塁打` : '', b.rbi ? `${b.rbi}打点` : ''].filter(Boolean).join(' ')}</span>
+            </div>`).join('');
+        // ヒーロー：本塁打・打点・安打の多い選手
+        let hero = '';
+        if (won) {
+            const score = (b) => b.hr * 3 + b.rbi * 2 + b.h;
+            const best = this.lineup.home.reduce((a, b) => (score(b) > score(a) ? b : a));
+            if (score(best) > 0) hero = `<div class="lineup-hero">今日のヒーロー：${this.escapeHtml(best.name)}（${line(best)}）</div>`;
+        }
+        return `<div class="lineup-box"><div class="lineup-title">${this.escapeHtml(this.playerTeam.nickname)} 打撃成績</div>${rows}${hero}</div>`;
     },
 
     // 球種ボタンを、いまの投手の持ち球に合わせて作り直す
@@ -2648,8 +2733,14 @@ const Game = {
     // 相手の打者の打撃力（代打のときはその選手の値）
     get cpuBatterTeam() {
         const ph = this.cpuPinch;
-        if (!ph) return this.cpuTeam;
         const scoring = !!(this.runners.second || this.runners.third);
+        if (!ph) {
+            // 打順の選手の打撃力
+            const bt = this.mode === 'season' && this.isTop ? this.currentBatter : null;
+            if (!bt) return this.cpuTeam;
+            const bonus = scoring ? bt.clutch : 0;
+            return { stats: { batting: { ...this.cpuTeam.stats.batting, contact: bt.contact + bonus, power: bt.power + bonus, eye: bt.eye } } };
+        }
         const bonus = scoring ? ph.clutch : 0;
         const b = this.cpuTeam.stats.batting;
         // 巧打者などのミートのうまさ（window）は当たりやすさに足す
@@ -2774,7 +2865,8 @@ const Game = {
         this.state = 'result';
         this.showResult(`${this.cpuTeam.nickname}：代打 ${pick.name}（${pick.type}）`);
         if (this.settings.commentary) {
-            Commentary.cpuPinchHitter({ team: this.cpuTeam.name, name: pick.name, type: pick.type, scoring, late: this.inning >= this.settings.innings });
+            const bt = this.currentBatter;
+            Commentary.cpuPinchHitter({ team: this.cpuTeam.name, name: pick.name, type: pick.type, scoring, late: this.inning >= this.settings.innings, replaced: bt ? `${bt.slot}番、${bt.name}` : '' });
         }
         this.updateUI();
         this.later(() => { this.state = prevState; next(); }, 3000);
@@ -2784,8 +2876,14 @@ const Game = {
     // いまの打者の打撃力（代打のときはその選手の値）
     get batterTeam() {
         const ph = this.pinchHitter;
-        if (!ph) return this.playerTeam;
         const scoring = !!(this.runners.second || this.runners.third);
+        if (!ph) {
+            // 打順の選手の打撃力
+            const bt = this.mode === 'season' && !this.isTop ? this.currentBatter : null;
+            if (!bt) return this.playerTeam;
+            const bonus = scoring ? bt.clutch : 0;
+            return { stats: { batting: { ...this.playerTeam.stats.batting, contact: bt.contact + bonus, power: bt.power + bonus, eye: bt.eye } } };
+        }
         const bonus = scoring ? ph.clutch : 0;
         const b = this.playerTeam.stats.batting;
         return { stats: { batting: { ...b, contact: ph.contact + bonus, power: ph.power + bonus, eye: ph.eye } } };
@@ -2860,7 +2958,9 @@ const Game = {
         const late = this.inning >= this.settings.innings - 1;
         this.showResult(`代打：${p.name}（${p.type}）`);
         if (this.settings.commentary) {
+            const bt = this.currentBatter;
             Commentary.pinchHitter({
+                replaced: bt ? `${bt.slot}番、${bt.name}` : '',
                 name: p.name, type: p.type, scoring, late, close: Math.abs(lead) <= 2, behind: lead < 0,
                 last: this.usedBench.length >= this.bench.length
             });
@@ -2956,7 +3056,7 @@ const Game = {
                 late: late && Math.abs(diff) <= 1, diff
             });
         }
-        const name = `${this.cpuTeam.nickname}：`;
+        const name = `${this.cpuBatterTag}：`;
         const label = success ? `${name}送りバント成功` : forced ? `${name}バント失敗（${forced === 'third' ? '三塁' : '二塁'}封殺）` : `${name}バント失敗（小フライ）`;
         this.endPlateAppearance(label, { out: true, wait });
         return true;
@@ -3107,6 +3207,17 @@ const Game = {
             if (inningInfo) inningInfo.textContent = `${this.inning}回${this.isTop ? '表' : '裏'}`;
             if (countInfo) countInfo.textContent = `B${this.balls} S${this.strikes}`;
             if (outsInfo) outsInfo.textContent = `${this.outs} OUT`;
+        }
+        // いまの打者（打順・守備位置・名前・この試合の成績）
+        const bd = document.getElementById('batter-display');
+        if (bd) {
+            const ph = this.isTop ? this.cpuPinch : this.pinchHitter;
+            const b = this.mode === 'season' ? this.currentBatter : null;
+            bd.parentElement.classList.toggle('hidden', !b || this.state === 'over');
+            if (b) {
+                bd.textContent = ph ? `${b.slot}番 代打 ${ph.name}`
+                    : `${b.slot}番 ${b.pos} ${b.name}` + (b.pa ? `　${b.ab}打数${b.h}安打` : '');
+            }
         }
         const pc = document.getElementById('pitchcount-display');
         if (pc) {
