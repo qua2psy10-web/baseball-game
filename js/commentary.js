@@ -234,17 +234,26 @@ const Commentary = {
 
     // 相手チームの盗塁（あなたのチームの守り）
     // opts: { success（盗塁された）, to（'second' / 'third'）, threeOuts }
-    cpuSteal({ success = false, to = 'second', threeOuts = false } = {}) {
+    // opts: { success, to, threeOuts, gameOver（このアウトで試合終了）, outs（アウト後）, close（最終回以降で2点差以内）, strongArm, pitcher, quick }
+    cpuSteal({ success = false, to = 'second', threeOuts = false, gameOver = false, outs = 1, close = false, strongArm = false, pitcher = '', quick = false } = {}) {
         if (success) {
             this.say([to === 'third' ? '三塁へ走った！' : '一塁ランナー、走った！',
                 to === 'third' ? 'セーフ。三盗を許しました。' : 'セーフ。盗塁を許しました。',
                 'ピンチが広がります。'], { excited: false });
             return;
         }
-        const lines = [to === 'third' ? '二塁ランナー、三塁へ走った！' : '一塁ランナー、走った！',
-            'キャッチャー、素早く送球！', 'タッチアウト！盗塁阻止！',
-            this.pickOne(['見事な強肩です！', 'ピンチの芽を摘みました！'])];
-        if (threeOuts) lines.push('スリーアウト、チェンジ！');
+        // 盗塁阻止：三盗か二盗か、強肩か、投手のクイック、アウトカウント、終盤の接戦、試合終了で言い方を変える
+        const lines = [to === 'third' ? '二塁ランナー、三塁へ走った！' : '一塁ランナー、走った！'];
+        lines.push(to === 'third' ? 'キャッチャー、三塁へ矢のような送球！' : 'キャッチャー、素早く二塁へ送球！');
+        lines.push('タッチアウト！盗塁阻止！');
+        if (strongArm) lines.push(this.pickOne(['チーム自慢の強肩です！', '見事な強肩です！']));
+        else if (quick && pitcher) lines.push(`ピッチャー${pitcher}の素早いクイックも光りました！`);
+        else lines.push(this.pickOne(['ドンピシャの送球です！', '完璧なタイミングでした！']));
+        if (to === 'third') lines.push('得点圏のランナーを刺しました！');
+        if (gameOver) lines.push('これでスリーアウト、試合終了！', '最後は盗塁阻止で、ゲームセットです！');
+        else if (threeOuts) lines.push(close ? '終盤のピンチの芽を摘んで、スリーアウト、チェンジ！' : 'スリーアウト、チェンジ！');
+        else if (outs === 2) lines.push('これでツーアウト。ランナーがいなくなりました。');
+        else lines.push(this.pickOne(['ピンチの芽を摘みました！', 'ランナーを消して、ワンアウトです。']));
         this.say(lines);
     },
 
