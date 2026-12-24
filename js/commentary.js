@@ -546,17 +546,44 @@ const Commentary = {
 
     // 暴投の実況
     // opts: { ours（あなたのチームの攻撃＝相手の暴投）, runs, walkOff }
-    wildPitch({ ours = true, runs = 0, walkOff = false } = {}) {
+    // opts（追加）: { moved（進んだ走者の元の塁）, outs, pitcher（投げた投手の名前）, pitchName（変化球ならその名前）, bases（暴投のあとの塁）,
+    //               tying / goAhead / first（入った1点が同点・勝ち越し・先制）, late（終盤） }
+    // 読み上げにかかるおおよその時間（ms）を返す
+    wildPitch({ ours = true, runs = 0, walkOff = false, moved = [], outs = 0, pitcher = '', pitchName = '', bases = [], tying = false, goAhead = false, first = false, late = false } = {}) {
+        const names = { first: '一', second: '二', third: '三' };
+        const where = bases.length === 3 ? '満塁' : bases.length ? bases.map(b => names[b]).join('、') + '塁' : 'ランナーなし';
+        const count = outs === 0 ? 'ノーアウト' : outs === 1 ? 'ワンアウト' : 'ツーアウト';
+        // 進塁の言い方（走者が1人ならその走者、複数なら「それぞれ進む」）。三塁走者だけなら生還の文で伝える
+        const advance = moved.length === 1
+            ? { first: '一塁ランナーは二塁へ。', second: '二塁ランナーは三塁へ。', third: '' }[moved[0]]
+            : 'ランナーはそれぞれ進みます。';
+        // どんな球がそれたか（変化球はワンバウンド、直球は抜けた球）
+        const ball = pitchName ? `${pitchName}がワンバウンド、キャッチャーが止められない！` : '投球が高く抜けた！キャッチャーが捕れない！';
+        let lines;
+        let excited = true;
         if (ours) {
-            const lines = [this.pickOne(['あーっと、ワイルドピッチ！', '投球がそれた！暴投！']), 'ランナーが進みます！'];
+            // 相手投手の暴投（あなたの攻撃、盛り上がった声）
+            lines = [this.pickOne(['あーっと、ワイルドピッチ！', '投球がそれた！暴投！']), ball, advance];
             if (walkOff) lines.push('三塁ランナーがホームイン！', '暴投でサヨナラ！試合が決まりました！');
-            else if (runs > 0) lines.push('三塁ランナーがホームイン！1点が入ります！');
-            this.say(lines);
-            return;
+            else if (runs > 0) {
+                lines.push(tying ? '三塁ランナーがホームイン！暴投で同点です！' : first ? '三塁ランナーがホームイン！暴投で先制です！' : goAhead ? '三塁ランナーがホームイン！暴投で勝ち越し！' : '三塁ランナーがホームイン！1点が入ります！');
+                if (pitcher) lines.push(`${pitcher}、手痛い暴投です。`);
+            } else {
+                lines.push(`${count}${where}。`);
+                lines.push(bases.includes('third') ? (outs < 2 ? '犠牲フライでも1点の場面になりました！' : '一打で1点の場面です！') : '得点圏にランナーが進みました！');
+                if (late && pitcher) lines.push(`${pitcher}、終盤に来て制球が乱れています！`);
+            }
+        } else {
+            // あなたの投手の暴投（落ち着いた声）
+            excited = false;
+            lines = [this.pickOne(['あーっと、暴投です。', '投球が大きくそれました。']), pitchName ? `${pitchName}がワンバウンドして、後ろにそれました。` : '投球が抜けて、後ろにそれました。', advance];
+            if (runs > 0) lines.push(tying ? '三塁ランナーが還って、同点に追いつかれました。' : first ? '三塁ランナーが還って、先制点を与えてしまいました。' : goAhead ? '三塁ランナーが還って、勝ち越しを許しました。' : '三塁ランナーが還って、1点を失いました。', pitcher ? `${pitcher}、悔やまれる一球です。` : '悔やまれる一球です。');
+            else lines.push(`${count}${where}。`, bases.includes('third') ? '三塁にランナーを進めてしまいました。ピンチが広がります。' : '得点圏にランナーを進めてしまいました。');
         }
-        const lines = [this.pickOne(['あーっと、暴投です。', '投球が大きくそれました。']), 'ランナーが進みます。'];
-        if (runs > 0) lines.push('三塁ランナーが還って、1点を失いました。');
-        this.say(lines, { excited: false });
+        lines = lines.filter(Boolean);
+        this.say(lines, { excited });
+        // 1文字あたり 落ち着いた声は約0.13秒、盛り上がった声は約0.11秒。文の切れ目に0.3秒
+        return Math.round(lines.join('').length * (excited ? 110 : 130) + lines.length * 300);
     },
 
     // 振り逃げの実況
