@@ -2806,8 +2806,19 @@ const Game = {
         this.runners[base] = null;
         this.outs++;
         AudioSystem.out(); this.crowdReact('out');
-        this.showResult('盗塁阻止！');
-        if (this.settings.commentary) Commentary.cpuSteal({ success: false, to, threeOuts: this.outs >= 3 });
+        const threeOuts = this.outs >= 3;
+        const last = this.inning >= this.settings.innings;
+        const lead = this.score.home - this.score.away;
+        // このスリーアウトで試合が終わる（最終回以降の表にあなたのチームがリード）
+        const gameOver = threeOuts && last && lead > 0;
+        this.showResult(gameOver ? '盗塁阻止！ 試合終了' : '盗塁阻止！');
+        if (this.settings.commentary) {
+            Commentary.cpuSteal({
+                success: false, to, threeOuts, gameOver, outs: this.outs,
+                close: last && Math.abs(lead) <= 2, strongArm: arm >= 80,
+                pitcher: this.pitcher ? this.pitcher.name : '', quick: Math.random() < 0.4
+            });
+        }
         this.updateUI();
         if (this.outs >= 3) {
             this.resetCount();
