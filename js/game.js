@@ -785,7 +785,8 @@ const Game = {
     },
 
     // 打席終了。アウト追加、イニング・試合終了の判定、次の打者へ
-    endPlateAppearance(message, { out, afterglow }) {
+    // wait: 次の打者へ進むまでの時間（ms）。長い実況を最後まで聞かせたいときに指定する
+    endPlateAppearance(message, { out, afterglow, wait }) {
         this.state = 'result';
         // 代打はこの打席かぎり。ヒットを打ったらひとこと添える
         const ph = this.pinchHitter;
@@ -810,7 +811,7 @@ const Game = {
 
         if (this.checkWalkOff(this.grandFinale ? Math.max(this.grandFinale, this.AFTERGLOW_MS + 300) : afterglow ? this.AFTERGLOW_MS + 300 : 3500)) return;
 
-        const delay = this.isTop ? 1300 : 2000;
+        const delay = wait || (this.isTop ? 1300 : 2000);
         (afterglow ? (fn) => this.afterAfterglow(fn) : (fn) => this.later(fn, delay))(() => {
             if (this.outs >= 3) {
                 this.endHalfInning();
@@ -2896,8 +2897,10 @@ const Game = {
         // 二塁走者だけで失敗したときは小フライで打者がアウト、走者はそのまま
         AudioSystem.out();
         this.crowdReact(success ? 'hit' : 'out');
+        // 実況を最後まで聞かせてから次の打者へ（次のプレーの実況で途中で切れないように）
+        let wait = 0;
         if (this.settings.commentary) {
-            Commentary.cpuBunt({
+            wait = Commentary.cpuBunt({
                 team: this.cpuTeam.name, success, moved, forced, outs: this.outs + 1,
                 bases: ['first', 'second', 'third'].filter(b => this.runners[b]),
                 late: late && Math.abs(diff) <= 1, diff
@@ -2905,7 +2908,7 @@ const Game = {
         }
         const name = `${this.cpuTeam.nickname}：`;
         const label = success ? `${name}送りバント成功` : forced ? `${name}バント失敗（${forced === 'third' ? '三塁' : '二塁'}封殺）` : `${name}バント失敗（小フライ）`;
-        this.endPlateAppearance(label, { out: true });
+        this.endPlateAppearance(label, { out: true, wait });
         return true;
     },
 
