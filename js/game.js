@@ -345,6 +345,7 @@ const Game = {
         this.noHitBroken = false;    // 相手の初ヒットの実況をしたか
         this.behindThisPlay = false; // このプレーで点が入る前にリードされていたか
         this.walkOffFlip = false;    // サヨナラの一打がリードされた状態からの逆転だったか
+        this.cpuIbbCount = 0;        // この試合で相手に敬遠された数
         this.grandFinale = false;    // サヨナラの花火を見せる時間（ミリ秒）。0/false なら通常
         this.hits = { away: 0, home: 0 };
         this.errors = { away: 0, home: 0 };
@@ -1850,7 +1851,11 @@ const Game = {
         if (this.settings.commentary) {
             const walkOff = ours && runs > 0 && this.inning >= this.settings.innings && this.score.home > this.score.away;
             const pinch = ours ? this.pinchHitter : this.cpuPinch;
+            if (ours) this.cpuIbbCount = (this.cpuIbbCount || 0) + 1;
             wait = Commentary.intentionalWalk({
+                ibbCount: ours ? this.cpuIbbCount : 0,
+                diff: this.score.home - this.score.away - (ours ? runs : 0), // 敬遠の前の、あなたから見た点差
+                extra: this.inning > this.settings.innings, last: this.inning >= this.settings.innings,
                 ours, runs, walkOff, loaded, team: this.cpuTeam.name, outs: this.outs,
                 bases: ['first', 'second', 'third'].filter(b => this.runners[b]),
                 pinch: pinch ? pinch.name : '', pinchType: pinch ? pinch.type : '', inning: this.inning,
