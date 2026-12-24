@@ -328,6 +328,12 @@ const Game = {
         this.pitcher = this.staff[0];
         this.usedPitchers = [0];
         this.tiredSaid = false;
+        // 相手チームの投手陣
+        this.cpuStaff = buildPitchingStaff(cpuTeam);
+        this.cpuPitcher = this.cpuStaff[0];
+        this.cpuUsed = [0];
+        this.cpuPitchCount = 0;
+        this.cpuRunsAllowed = 0; // いまの相手投手が取られた点
         this.renderPitchButtons();
         this.closePitcherPanel();
 
@@ -429,7 +435,7 @@ const Game = {
         const sb = document.getElementById('scoreboard');
         if (sb) sb.classList.toggle('hidden', !season);
         const pc = document.getElementById('pitchcount-display');
-        if (pc) pc.parentElement.classList.toggle('hidden', mode !== 'pitching');
+        if (pc) pc.parentElement.classList.toggle('hidden', !(mode === 'pitching' || (mode === 'batting' && season)));
         if (hint) {
             hint.textContent = mode === 'batting'
                 ? '球がホームに来た瞬間にタップでスイング！'
@@ -443,6 +449,7 @@ const Game = {
         this.pickoffs = 0; // この打席の牽制の回数
         this.ibbChecked = false; // この打席で相手の敬遠を判定したか
         this.cpuStealChecked = false; // この打席で相手の盗塁を判定したか
+        this.cpuChangeChecked = false; // この打席で相手の投手交代を判定したか
     },
 
     // ===== プレイヤーの打撃 =====
@@ -450,6 +457,7 @@ const Game = {
     // 投球開始（ワインドアップ）
     startPitching(noPickoff = false) {
         if (this.isTop || this.state === 'over') return;
+        if (this.tryCpuPitcherChange(() => this.startPitching(noPickoff))) return;
         // 相手投手の牽制（一塁か二塁に走者がいるとき。1球の前に続けては投げない）
         if (!noPickoff && this.mode === 'season' && this.pickoffTarget() && (this.pickoffs || 0) < 3 && Math.random() < 0.12) {
             this.cpuPickoff();
@@ -470,12 +478,24 @@ const Game = {
         this.state = 'pitching';
 
         const d = this.diff;
-        const types = ['fastball', 'curve', 'slider', 'changeup'];
+        const season = this.mode === 'season' && this.cpuPitcher;
+        // 試合では相手投手の持ち球から選ぶ（得意球は多めに投げる）
+        const types = season ? [...this.cpuPitcher.pitches, this.cpuPitcher.best] : ['fastball', 'curve', 'slider', 'changeup'];
         const type = types[Math.floor(Math.random() * types.length)];
-        const speedFactor = type === 'fastball' ? 0.9 : type === 'changeup' ? 1.2 : 1.05;
-        const duration = d.pitchMs * speedFactor * (0.95 + Math.random() * 0.1);
+        const speedFactor = { fastball: 0.9, changeup: 1.2, forkball: 1.1, sinker: 1.0 }[type] || 1.05;
+        let duration = d.pitchMs * speedFactor * (0.95 + Math.random() * 0.1);
         let isStrike = Math.random() < d.strikeRate;
         let kmh = Math.round((type === 'fastball' ? 140 : 120) + Math.random() * 15);
+        if (season) {
+            // 球の速さ・制球は相手投手の能力と疲れで変わる
+            const p = this.cpuPitcher;
+            const fatigue = this.cpuFatigue;
+            kmh = this.pitchProfile(type, p, fatigue).kmh;
+            const fast = 128 + p.velocity * 0.28 - fatigue * 8;
+            duration *= (128 + 80 * 0.28) / fast;
+            isStrike = Math.random() < d.strikeRate + (p.control - 75) * 0.004 - fatigue * 0.08;
+            this.cpuPitchCount++;
+        }
         let pitchType = type;
         let pitchDuration = duration;
 
@@ -547,7 +567,15 @@ const Game = {
 
         // 0 = 投球直後, 1 = ホーム到達。1に近いほどジャストミート
         const progress = (performance.now() - this.currentPitch.start) / this.currentPitch.duration;
-        const gap = Math.abs(progress - 1) / this.diff.window;
+        let window = this.diff.window;
+        if (this.mode === 'season' && this.cpuPitcher) {
+            // 変化球の切れがいい投手・得意球は芯でとらえにくい。疲れてくると打ちやすい
+            const p = this.cpuPitcher, t = this.currentPitch.type;
+            if (t !== 'fastball') window *= 1 - (p.movement - 75) * 0.006;
+            if (t === p.best) window *= 0.92;
+            window *= 1 + this.cpuFatigue * 0.3;
+        }
+        const gap = Math.abs(progress - 1) / window;
 
         let quality;
         if (gap < 0.08) quality = 1.5;       // ジャスト
@@ -811,6 +839,7 @@ const Game = {
     addRuns(side, runs) {
         if (runs <= 0) return;
         if (side === 'home' && this.score.home < this.score.away) this.behindThisPlay = true;
+        if (side === 'home') this.cpuRunsAllowed = (this.cpuRunsAllowed || 0) + runs;
         this.score[side] += runs;
         this.maxDeficit = Math.max(this.maxDeficit || 0, this.score.away - this.score.home);
         AudioSystem.score();
@@ -855,14 +884,19 @@ const Game = {
         return Math.max(0, (this.pitchCount - this.pit.endurance) / 60);
     },
 
+    // 相手投手の疲れ
+    get cpuFatigue() {
+        if (!this.cpuPitcher) return 0;
+        return Math.max(0, (this.cpuPitchCount - this.cpuPitcher.endurance) / 60);
+    },
+
     // いま投げている投手の能力（投手陣がなければチームの値）
     get pit() {
         return this.pitcher || this.playerTeam.stats.pitching;
     },
 
     // 球種ごとの性質
-    pitchProfile(type) {
-        const p = this.pit;
+    pitchProfile(type, p = this.pit, fatigue = this.fatigue) {
         const base = {
             fastball: { kmh: 128 + p.velocity * 0.28, breakX: 0,     error: 1.0, fool: 0 },
             curve:    { kmh: 100 + p.velocity * 0.2,  breakX: -0.05, error: 1.3, fool: 0.12 },
@@ -873,7 +907,7 @@ const Game = {
         }[type] || { kmh: 140, breakX: 0, error: 1, fool: 0 };
         // 得意球は打ちにくい
         const fool = base.fool + (p.best === type ? 0.05 : 0);
-        return { ...base, fool, kmh: Math.round(base.kmh - this.fatigue * 8 + (Math.random() * 4 - 2)) };
+        return { ...base, fool, kmh: Math.round(base.kmh - fatigue * 8 + (Math.random() * 4 - 2)) };
     },
 
     // 投球（x, y: -2〜2 のコース。|x|,|y| ≦ 1 のマスがストライクゾーン）
@@ -2327,6 +2361,47 @@ const Game = {
         }
     },
 
+    // 相手チームの投手交代（あなたの攻撃で、各打席の始めに一度だけ判定）
+    // ・最終回以降、1〜3点リードしていれば守護神
+    // ・疲れてきた、または打ち込まれた（先発は5点、中継ぎは3点）ら中継ぎ
+    // 交代したら true を返し、見せたあと next() で投球に戻る
+    tryCpuPitcherChange(next) {
+        if (this.mode !== 'season' || this.isTop || this.cpuChangeChecked || !this.cpuStaff) return false;
+        this.cpuChangeChecked = true;
+        const cur = this.cpuPitcher;
+        const closer = this.cpuStaff[4];
+        const free = this.cpuStaff.filter(p => !this.cpuUsed.includes(p.id));
+        if (!free.length) return false;
+        const lead = this.score.away - this.score.home;
+        let pick = null, reason = '';
+        if (cur !== closer && free.includes(closer) && this.inning >= this.settings.innings && lead >= 1 && lead <= 3) {
+            pick = closer; reason = 'save';
+        } else if (this.cpuFatigue > 0 || this.cpuRunsAllowed >= (cur.id === 0 ? 5 : 3)) {
+            reason = this.cpuFatigue > 0 ? 'tired' : 'battered';
+            const relievers = free.filter(p => p !== closer);
+            const pool = relievers.length ? relievers : free;
+            pick = pool[Math.floor(Math.random() * pool.length)];
+        }
+        if (!pick) return false;
+
+        const count = this.cpuPitchCount, runs = this.cpuRunsAllowed;
+        this.cpuPitcher = pick;
+        this.cpuUsed.push(pick.id);
+        this.cpuPitchCount = 0;
+        this.cpuRunsAllowed = 0;
+        this.state = 'result';
+        this.showResult(`${this.cpuTeam.nickname}：投手交代 ${cur.name} → ${pick.name}`);
+        if (this.settings.commentary) {
+            Commentary.cpuPitcherChange({
+                team: this.cpuTeam.name, from: cur.name, to: pick.name, type: pick.type, reason,
+                count, runs, maxKmh: this.maxKmh(pick), best: this.getPitchName(pick.best)
+            });
+        }
+        this.updateUI();
+        this.later(() => { this.state = 'idle'; next(); }, 3000);
+        return true;
+    },
+
     // 相手チームの盗塁（相手の攻撃で、各打席の始めに一度だけ判定）
     // 一塁走者の二盗（二塁が空いているとき）か、二塁走者の三盗（三塁が空いているとき）
     // 走ったら true を返し、結果を見せたあと next() で打席に戻る
@@ -2464,7 +2539,11 @@ const Game = {
             if (outsInfo) outsInfo.textContent = `${this.outs} OUT`;
         }
         const pc = document.getElementById('pitchcount-display');
-        if (pc) pc.textContent = (this.pitcher ? `${this.pitcher.name} ` : '') + `${this.pitchCount}球` + (this.fatigue > 0 ? '（疲れ）' : '');
+        if (pc) {
+            pc.textContent = !this.isTop && this.cpuPitcher
+                ? `相手 ${this.cpuPitcher.name} ${this.cpuPitchCount}球` + (this.cpuFatigue > 0 ? '（疲れ）' : '')
+                : (this.pitcher ? `${this.pitcher.name} ` : '') + `${this.pitchCount}球` + (this.fatigue > 0 ? '（疲れ）' : '');
+        }
 
         this.updateScoreboard();
         this.updateBasesVisual();
