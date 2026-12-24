@@ -437,20 +437,30 @@ const Commentary = {
 
     // 牽制の実況
     // opts: { ours（あなたの投手が投げた）, out, base: first/second, threeOuts }
-    pickoff({ ours = true, out = false, base = 'first', threeOuts = false } = {}) {
+    // 牽制の実況
+    // opts: { ours（あなたの投手の牽制）, out, base, threeOuts, gameOver（このアウトで試合終了）, outs（アウト後のアウト数）, pitcher（あなたの投手名）, close（最終回以降で2点差以内） }
+    pickoff({ ours = true, out = false, base = 'first', threeOuts = false, gameOver = false, outs = 0, pitcher = '', close = false } = {}) {
         const b = base === 'first' ? '一塁' : '二塁';
         if (!out) {
             this.say([this.pickOne([`${b}へ牽制球。`, `ピッチャー、${b}へ牽制。`]), this.pickOne(['セーフです。', '戻りました、セーフ。'])], { excited: false });
             return;
         }
         if (ours) {
-            const lines = [`${b}へ牽制！`, 'タッチアウト！', '見事な牽制でランナーを刺しました！'];
-            if (threeOuts) lines.push('スリーアウト、チェンジ！');
+            // あなたの投手が刺した
+            const lines = [pitcher ? `${pitcher}、素早く${b}へ牽制！` : `${b}へ牽制！`, 'タッチアウト！'];
+            lines.push(base === 'second' ? '得点圏のランナーを牽制で刺しました！' : this.pickOne(['見事な牽制でランナーを刺しました！', 'リードが大きかった、狙いどおりの牽制です！']));
+            if (gameOver) lines.push('これでスリーアウト、試合終了！', '最後は牽制で締めくくりました！');
+            else if (threeOuts) lines.push(close ? 'ピンチを牽制で切り抜けて、スリーアウト、チェンジ！' : 'スリーアウト、チェンジ！');
+            else if (outs === 2) lines.push('これでツーアウト。');
             this.say(lines);
             return;
         }
-        const lines = [`あーっと、${b}へ牽制。`, 'ランナー戻れず、タッチアウトです。'];
-        if (threeOuts) lines.push('スリーアウト、チェンジです。');
+        // あなたの走者が刺された
+        const lines = [`あーっと、${b}へ牽制！`, base === 'second' ? '二塁ランナー、戻れない！タッチアウトです。' : 'ランナー戻れず、タッチアウトです。'];
+        if (gameOver) lines.push('これでスリーアウト、試合終了です。', 'まさか牽制で試合が終わってしまいました。');
+        else if (threeOuts) lines.push(base === 'second' ? '得点圏のランナーを失って、スリーアウト、チェンジです。' : 'スリーアウト、チェンジです。');
+        else if (base === 'second') lines.push('得点圏のランナーがいなくなりました。');
+        else lines.push(this.pickOne(['リードが大きすぎたか。', 'もったいない走塁ミスです。']));
         this.say(lines, { excited: false });
     },
 

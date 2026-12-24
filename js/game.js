@@ -1868,7 +1868,16 @@ const Game = {
                 AudioSystem.catchBall();
             }
             if (this.settings.commentary) {
-                Commentary.pickoff({ ours, out, base, threeOuts: out && this.outs >= 3 });
+                const threeOuts = out && this.outs >= 3;
+                const last = this.inning >= this.settings.innings;
+                // このスリーアウトで試合が終わるか（あなたの勝ち：最終回以降の表にリード / 負け：裏にリードされている）
+                const gameOver = threeOuts && last && (ours ? this.score.home > this.score.away : this.score.home < this.score.away);
+                const lead = this.score.home - this.score.away;
+                Commentary.pickoff({
+                    ours, out, base, threeOuts, gameOver, outs: this.outs,
+                    pitcher: ours && this.pitcher ? this.pitcher.name : '',
+                    close: last && Math.abs(lead) <= 2
+                });
             }
             this.showResult(out ? '牽制アウト！' : 'セーフ');
             this.updateUI();
