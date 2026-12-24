@@ -119,6 +119,7 @@
                         <button class="btn btn-action btn-pickoff hidden" id="btn-pickoff">牽制する</button>
                         <button class="btn btn-action btn-pickoff hidden" id="btn-ibb">敬遠する</button>
                         <button class="btn btn-action btn-pickoff hidden" id="btn-pitcher">投手交代</button>
+                        <button class="btn btn-action btn-pickoff hidden" id="btn-defsub">守備固め</button>
                     </div>
                 </div>
 
@@ -153,6 +154,13 @@
                 <div class="pitcher-panel-title">投手交代 ― だれに代えますか？</div>
                 <div id="pitcher-list"></div>
                 <button class="btn btn-secondary" id="btn-pitcher-cancel">このまま続投</button>
+            </div>
+
+            <!-- 守備固め -->
+            <div id="defsub-panel" class="hidden">
+                <div class="pitcher-panel-title">守備固め ― だれを入れますか？</div>
+                <div id="defsub-list"></div>
+                <button class="btn btn-secondary" id="btn-defsub-cancel">このまま守る</button>
             </div>
 
             <!-- 代打 -->

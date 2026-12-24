@@ -1025,7 +1025,8 @@ input[type="text"] {
 }
 
 #pitcher-panel,
-#pinch-panel {
+#pinch-panel,
+#defsub-panel {
     position: absolute;
     inset: 8px;
     z-index: 150;
@@ -1041,7 +1042,8 @@ input[type="text"] {
 }
 
 #pitcher-panel.hidden,
-#pinch-panel.hidden {
+#pinch-panel.hidden,
+#defsub-panel.hidden {
     display: none;
 }
 
@@ -1053,7 +1055,8 @@ input[type="text"] {
 }
 
 #pitcher-list,
-#pinch-list {
+#pinch-list,
+#defsub-list {
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1127,4 +1130,13 @@ input[type="text"] {
 #running-controls .btn-action {
     white-space: nowrap;
     padding: 12px 4px;
+}
+
+/* 守りのボタンが4つまで並ぶので、2つずつ2段にする */
+.defense-row {
+    flex-wrap: wrap;
+}
+
+.defense-row .btn-pickoff {
+    flex: 1 1 calc(50% - 3px);
 }

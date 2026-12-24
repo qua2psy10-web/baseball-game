@@ -240,3 +240,25 @@ function buildBench(team) {
         clutch: t.clutch || 0
     }));
 }
+
+// ===== 守備固めの選手 =====
+// 各チームに2人。試合の終盤に入ると、残りのイニングの守備力が上がる
+const DEFENSE_NAMES = ['岡部', '菅原', '谷口', '長尾', '本田', '若林', '植草', '川端', '五十嵐', '辻', '荻野', '吉住',
+    '安藤', '笠原', '佐久間', '塚本', '野口', '浜田', '牧', '三浦', '村瀬', '山岸', '湯川', '和田'];
+
+const DEFENSE_TYPES = [
+    { pos: 'ショート', type: '内野の名手', desc: 'エラーが少なく、内野の守備範囲が広い', d: { range: 8, arm: 0, error: 15 } },
+    { pos: 'センター', type: '外野の名手', desc: '守備範囲が広く、強肩で走者を刺す', d: { range: 12, arm: 15, error: 4 } }
+];
+
+function buildDefenseBench(team) {
+    const idx = Math.max(0, TEAMS.indexOf(team));
+    return DEFENSE_TYPES.map((t, i) => ({
+        id: i,
+        name: DEFENSE_NAMES[(idx * 2 + i) % DEFENSE_NAMES.length],
+        pos: t.pos,
+        type: t.type,
+        desc: t.desc,
+        d: t.d
+    }));
+}

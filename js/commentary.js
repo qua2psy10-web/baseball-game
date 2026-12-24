@@ -307,6 +307,23 @@ const Commentary = {
         this.say(lines, { excited: type === '代打の切り札' || (late && close && scoring) });
     },
 
+    // 守備固めの実況
+    // opts: { mine（あなたのチーム）, team, players: [{ name, pos, type }], lead（守る側のリード）, queue }
+    defensiveSub({ mine = true, team = '', players = [], lead = 0, queue = false } = {}) {
+        const lines = [mine ? 'ここで守備固めです。' : `${team}、ここで守備固めに入ります。`];
+        players.forEach(p => lines.push(`${p.pos}に${p.name}が入ります。`));
+        if (players.length > 1) lines.push(mine ? '内野も外野も、守りを固めました。' : '内野も外野も、守りを固めてきました。');
+        else if (players[0]) lines.push(players[0].type === '外野の名手' ? '守備範囲の広い、強肩の外野手です。' : 'エラーの少ない、堅実な内野手です。');
+        if (lead >= 1 && lead <= 3) lines.push(mine ? `${lead}点のリード、しっかり守りきりたいところです。` : `${lead}点のリードを、守りきるつもりです。`);
+        this.say(lines, { excited: false, queue });
+    },
+
+    // 守備固めの選手のファインプレー
+    finePlay({ name = '', pos = '', mine = true } = {}) {
+        if (mine) this.say([this.pickOne(['抜けるか！？', 'いい当たり！']), `${pos}の${name}、ファインプレー！`, '守備固めが効きました！']);
+        else this.say(['いい当たりでしたが……', `${pos}の${name}に好捕されました。`, '守備固めに阻まれました。'], { excited: false });
+    },
+
     // 相手チームの代打（あなたのチームの守り）
     // opts: { team, name, type, scoring（得点圏に走者）, late（最終回以降） }
     cpuPinchHitter({ team = '', name = '', type = '', scoring = false, late = false } = {}) {
