@@ -169,3 +169,45 @@ const TEAMS = [
         }
     }
 ];
+
+// ===== 投手陣 =====
+// 各チームに5人の投手がいる。チームの投手力をもとに、タイプごとに得意・不得意をつける
+const PITCHER_NAMES = ['佐伯', '高森', '水野', '大河内', '黒田', '森下', '早川', '桐山', '野々村', '藤堂', '白石', '真壁',
+    '柏木', '西園', '矢吹', '小野寺', '神崎', '東条', '篠原', '浅倉', '久我', '三雲', '鳴海', '宇佐美'];
+
+const PITCHER_TYPES = [
+    { role: '先発', type: 'エース', desc: 'スタミナがあり、4つの球種を投げ分ける',
+        d: { velocity: 0, movement: 0, control: 2, endurance: 20 },
+        pitches: ['fastball', 'curve', 'slider', 'changeup'], best: 'slider' },
+    { role: '中継ぎ', type: '速球派', desc: '球は速いが、コントロールは荒れ気味',
+        d: { velocity: 14, movement: -4, control: -12, endurance: -35 },
+        pitches: ['fastball', 'slider', 'forkball'], best: 'fastball' },
+    { role: '中継ぎ', type: '技巧派', desc: '球速は控えめだが、コントロールが抜群',
+        d: { velocity: -12, movement: 6, control: 14, endurance: -20 },
+        pitches: ['fastball', 'curve', 'changeup', 'sinker'], best: 'sinker' },
+    { role: '中継ぎ', type: '変化球派', desc: 'よく曲がるカーブで空振りを奪う',
+        d: { velocity: -4, movement: 14, control: -2, endurance: -30 },
+        pitches: ['fastball', 'curve', 'slider', 'forkball'], best: 'curve' },
+    { role: '抑え', type: '守護神', desc: '速球とフォークで抑える。スタミナは少ない',
+        d: { velocity: 10, movement: 10, control: 4, endurance: -50 },
+        pitches: ['fastball', 'forkball', 'slider'], best: 'forkball' }
+];
+
+function buildPitchingStaff(team) {
+    const idx = Math.max(0, TEAMS.indexOf(team));
+    const base = team.stats.pitching;
+    const clamp = (v) => Math.max(40, Math.min(99, v));
+    return PITCHER_TYPES.map((t, i) => ({
+        id: i,
+        name: PITCHER_NAMES[(idx * 5 + i) % PITCHER_NAMES.length],
+        role: t.role,
+        type: t.type,
+        desc: t.desc,
+        velocity: clamp(base.velocity + t.d.velocity),
+        movement: clamp(base.movement + t.d.movement),
+        control: clamp(base.control + t.d.control),
+        endurance: Math.max(20, base.endurance + t.d.endurance),
+        pitches: t.pitches,
+        best: t.best
+    }));
+}

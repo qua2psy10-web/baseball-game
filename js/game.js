@@ -205,13 +205,6 @@ const Game = {
             });
         }
 
-        document.querySelectorAll('.pitch-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                this.selectPitchType(btn.dataset.pitch);
-                e.stopPropagation();
-            });
-        });
-
         // コース選択（5×5。中央の3×3がストライクゾーン）
         const zone = document.getElementById('pitch-zone');
         if (zone) {
@@ -240,6 +233,21 @@ const Game = {
             e.stopPropagation();
             AudioSystem.unlock();
             this.playerPickoff();
+        });
+
+        const btnPitcher = document.getElementById('btn-pitcher');
+        if (btnPitcher) btnPitcher.addEventListener('click', (e) => {
+            e.stopPropagation();
+            AudioSystem.unlock();
+            this.openPitcherPanel();
+        });
+        const panel = document.getElementById('pitcher-panel');
+        if (panel) panel.addEventListener('pointerdown', (e) => e.stopPropagation());
+        const btnPitcherCancel = document.getElementById('btn-pitcher-cancel');
+        if (btnPitcherCancel) btnPitcherCancel.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.closePitcherPanel();
+            if (this.state === 'pitcherchange') { this.state = 'aiming'; this.updatePickoffButton(); }
         });
 
         const btnIbb = document.getElementById('btn-ibb');
@@ -315,7 +323,13 @@ const Game = {
         this.pitchCount = 0;
         this.recentPitches = [];
         this.pitchType = 'fastball';
-        this.highlightPitchType();
+        // 投手陣（先発から始める。一度降板した投手は戻れない）
+        this.staff = buildPitchingStaff(playerTeam);
+        this.pitcher = this.staff[0];
+        this.usedPitchers = [0];
+        this.tiredSaid = false;
+        this.renderPitchButtons();
+        this.closePitcherPanel();
 
         GameEngine.init();
         GameEngine.resize();
@@ -838,20 +852,28 @@ const Game = {
 
     // 疲れ（投球数がスタミナを超えると制球と球威が落ちる）
     get fatigue() {
-        const endurance = this.playerTeam.stats.pitching.endurance;
-        return Math.max(0, (this.pitchCount - endurance) / 60);
+        return Math.max(0, (this.pitchCount - this.pit.endurance) / 60);
+    },
+
+    // いま投げている投手の能力（投手陣がなければチームの値）
+    get pit() {
+        return this.pitcher || this.playerTeam.stats.pitching;
     },
 
     // 球種ごとの性質
     pitchProfile(type) {
-        const p = this.playerTeam.stats.pitching;
+        const p = this.pit;
         const base = {
             fastball: { kmh: 128 + p.velocity * 0.28, breakX: 0,     error: 1.0, fool: 0 },
             curve:    { kmh: 100 + p.velocity * 0.2,  breakX: -0.05, error: 1.3, fool: 0.12 },
             slider:   { kmh: 112 + p.velocity * 0.24, breakX: 0.04,  error: 1.15, fool: 0.1 },
-            changeup: { kmh: 108 + p.velocity * 0.22, breakX: 0.015, error: 1.1, fool: 0.08 }
+            changeup: { kmh: 108 + p.velocity * 0.22, breakX: 0.015, error: 1.1, fool: 0.08 },
+            sinker:   { kmh: 118 + p.velocity * 0.25, breakX: -0.03, error: 1.1, fool: 0.09 },
+            forkball: { kmh: 110 + p.velocity * 0.24, breakX: 0,     error: 1.25, fool: 0.15 }
         }[type] || { kmh: 140, breakX: 0, error: 1, fool: 0 };
-        return { ...base, kmh: Math.round(base.kmh - this.fatigue * 8 + (Math.random() * 4 - 2)) };
+        // 得意球は打ちにくい
+        const fool = base.fool + (p.best === type ? 0.05 : 0);
+        return { ...base, fool, kmh: Math.round(base.kmh - this.fatigue * 8 + (Math.random() * 4 - 2)) };
     },
 
     // 投球（x, y: -2〜2 のコース。|x|,|y| ≦ 1 のマスがストライクゾーン）
@@ -863,7 +885,7 @@ const Game = {
 
         const type = this.pitchType;
         const prof = this.pitchProfile(type);
-        const control = this.playerTeam.stats.pitching.control;
+        const control = this.pit.control;
 
         // 制球のブレ（コントロールが低い・疲れているほど大きい）
         const sigma = (0.22 + (85 - control) * 0.012 + this.fatigue * 0.5) * prof.error;
@@ -873,6 +895,10 @@ const Game = {
         const isStrike = Math.abs(x) <= 1.5 && Math.abs(y) <= 1.5;
 
         this.pitchCount++;
+        if (this.fatigue > 0 && !this.tiredSaid && this.pitcher) {
+            this.tiredSaid = true;
+            if (this.settings.commentary) Commentary.pitcherTired({ name: this.pitcher.name, count: this.pitchCount });
+        }
         this.recentPitches.push(type);
         if (this.recentPitches.length > 3) this.recentPitches.shift();
 
@@ -909,7 +935,7 @@ const Game = {
         if (this.state !== 'userpitch') return;
         const pitch = this.currentPitch;
         const bat = this.cpuTeam.stats.batting;
-        const pit = this.playerTeam.stats.pitching;
+        const pit = this.pit;
         const edge = Math.max(Math.abs(pitch.x), Math.abs(pitch.y)); // 0 = ど真ん中
 
         // 振る確率
@@ -1674,6 +1700,12 @@ const Game = {
                 && this.balls === 0 && this.strikes === 0;
             ibb.classList.toggle('hidden', !showIbb);
         }
+        const change = document.getElementById('btn-pitcher');
+        if (change) {
+            const showChange = this.mode === 'season' && this.isTop && this.state === 'aiming'
+                && !!this.staff && this.usedPitchers.length < this.staff.length;
+            change.classList.toggle('hidden', !showChange);
+        }
         const btn = document.getElementById('btn-pickoff');
         if (!btn) return;
         const show = this.mode === 'season' && this.isTop && this.state === 'aiming'
@@ -2089,6 +2121,112 @@ const Game = {
         }
     },
 
+    // 球種ボタンを、いまの投手の持ち球に合わせて作り直す
+    renderPitchButtons() {
+        const box = document.querySelector('#pitching-controls .pitch-selector');
+        if (!box) return;
+        const pitches = this.pitcher ? this.pitcher.pitches : ['fastball', 'curve', 'slider', 'changeup'];
+        if (!pitches.includes(this.pitchType)) this.pitchType = pitches[0];
+        box.innerHTML = '';
+        box.style.gridTemplateColumns = `repeat(${pitches.length}, 1fr)`;
+        pitches.forEach(type => {
+            const btn = document.createElement('button');
+            btn.className = 'btn btn-pitch pitch-btn';
+            btn.dataset.pitch = type;
+            const name = this.getPitchName(type);
+            btn.innerHTML = (name === 'チェンジアップ' ? 'チェンジ<br>アップ' : name)
+                + (this.pitcher && this.pitcher.best === type ? '<small>得意</small>' : '');
+            btn.addEventListener('click', (e) => {
+                this.selectPitchType(type);
+                e.stopPropagation();
+            });
+            box.appendChild(btn);
+        });
+        this.highlightPitchType();
+    },
+
+    // 能力の評価（S〜D）
+    grade(v) {
+        return v >= 90 ? 'S' : v >= 80 ? 'A' : v >= 70 ? 'B' : v >= 60 ? 'C' : 'D';
+    },
+
+    // スタミナの評価（投げられる球数の目安。先発は90球前後、抑えは25球前後）
+    staminaGrade(v) {
+        return v >= 90 ? 'S' : v >= 70 ? 'A' : v >= 50 ? 'B' : v >= 35 ? 'C' : 'D';
+    },
+
+    maxKmh(p) {
+        return Math.round(128 + p.velocity * 0.28 + 2);
+    },
+
+    // 投手交代の画面を開く（投球前のみ）
+    openPitcherPanel() {
+        if (this.state !== 'aiming' || !this.staff) return;
+        const panel = document.getElementById('pitcher-panel');
+        const list = document.getElementById('pitcher-list');
+        if (!panel || !list) return;
+        this.state = 'pitcherchange';
+        this.updatePickoffButton();
+        list.innerHTML = '';
+        this.staff.forEach(p => {
+            const current = p === this.pitcher;
+            const used = !current && this.usedPitchers.includes(p.id);
+            const card = document.createElement('button');
+            card.className = 'pitcher-card' + (current ? ' current' : '') + (used ? ' used' : '');
+            card.disabled = current || used;
+            const tag = current ? `登板中（${this.pitchCount}球）` : used ? '降板' : p.role;
+            card.innerHTML = `
+                <div class="pc-head"><span class="pc-name">${p.name}</span><span class="pc-type">${p.type}</span><span class="pc-tag">${tag}</span></div>
+                <div class="pc-stats">
+                    <span>最速 ${this.maxKmh(p)}km/h</span>
+                    <span>制球 <b>${this.grade(p.control)}</b></span>
+                    <span>変化 <b>${this.grade(p.movement)}</b></span>
+                    <span>スタミナ <b>${this.staminaGrade(p.endurance)}</b></span>
+                </div>
+                <div class="pc-pitches">${p.pitches.map(t => this.getPitchName(t) + (t === p.best ? '★' : '')).join('・')}</div>
+                <div class="pc-desc">${p.desc}</div>`;
+            if (!card.disabled) card.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.changePitcher(p);
+            });
+            list.appendChild(card);
+        });
+        panel.classList.remove('hidden');
+    },
+
+    closePitcherPanel() {
+        const panel = document.getElementById('pitcher-panel');
+        if (panel) panel.classList.add('hidden');
+    },
+
+    // 投手交代
+    changePitcher(next) {
+        if (this.state !== 'pitcherchange' || !next || next === this.pitcher) return;
+        const prev = this.pitcher;
+        const prevCount = this.pitchCount;
+        const tired = this.fatigue > 0;
+        this.closePitcherPanel();
+        this.pitcher = next;
+        if (!this.usedPitchers.includes(next.id)) this.usedPitchers.push(next.id);
+        this.pitchCount = 0;
+        this.recentPitches = [];
+        this.tiredSaid = false;
+        this.renderPitchButtons();
+        this.showResult(`投手交代：${prev.name} → ${next.name}`);
+        if (this.settings.commentary) {
+            Commentary.pitcherChange({
+                from: prev.name, to: next.name, type: next.type, role: next.role,
+                count: prevCount, tired, maxKmh: this.maxKmh(next),
+                best: this.getPitchName(next.best), last: this.usedPitchers.length >= this.staff.length
+            });
+        }
+        this.state = 'aiming';
+        this.updateUI();
+        this.updatePickoffButton();
+        const hint = document.querySelector('#pitching-controls .control-hint');
+        if (hint) hint.textContent = `${this.getPitchName(this.pitchType)}：コースをタップして投球`;
+    },
+
     // 球種選択
     selectPitchType(type) {
         this.pitchType = type;
@@ -2326,7 +2464,7 @@ const Game = {
             if (outsInfo) outsInfo.textContent = `${this.outs} OUT`;
         }
         const pc = document.getElementById('pitchcount-display');
-        if (pc) pc.textContent = `投球数 ${this.pitchCount}` + (this.fatigue > 0 ? '（疲れ）' : '');
+        if (pc) pc.textContent = (this.pitcher ? `${this.pitcher.name} ` : '') + `${this.pitchCount}球` + (this.fatigue > 0 ? '（疲れ）' : '');
 
         this.updateScoreboard();
         this.updateBasesVisual();

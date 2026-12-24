@@ -79,7 +79,7 @@
                     <span id="outs-display">0 OUT</span>
                 </div>
                 <div class="info-item hidden">
-                    <span id="pitchcount-display">投球数 0</span>
+                    <span id="pitchcount-display">0球</span>
                 </div>
                 <div class="info-item hidden">
                     <span id="mode-display"></span>
@@ -110,18 +110,15 @@
 
                 <!-- 投球モード -->
                 <div id="pitching-controls" class="controls-panel hidden">
-                    <div class="pitch-selector">
-                        <button class="btn btn-pitch pitch-btn selected" data-pitch="fastball">直球</button>
-                        <button class="btn btn-pitch pitch-btn" data-pitch="curve">カーブ</button>
-                        <button class="btn btn-pitch pitch-btn" data-pitch="slider">スライダー</button>
-                        <button class="btn btn-pitch pitch-btn" data-pitch="changeup">チェンジ<br>アップ</button>
-                    </div>
+                    <!-- 球種のボタンは投手の持ち球に合わせて作る -->
+                    <div class="pitch-selector"></div>
                     <!-- コース（捕手から見た向き。中央の3×3がストライクゾーン） -->
                     <div id="pitch-zone"></div>
                     <div class="control-hint">コースをタップして投球</div>
                     <div class="defense-row">
                         <button class="btn btn-action btn-pickoff hidden" id="btn-pickoff">牽制する</button>
                         <button class="btn btn-action btn-pickoff hidden" id="btn-ibb">敬遠する</button>
+                        <button class="btn btn-action btn-pickoff hidden" id="btn-pitcher">投手交代</button>
                     </div>
                 </div>
 
@@ -148,6 +145,13 @@
                 <div class="hr-banner-main">HOME RUN!</div>
                 <div class="hr-banner-sub"></div>
                 <div class="hr-banner-hint">タップで次へ</div>
+            </div>
+
+            <!-- 投手交代 -->
+            <div id="pitcher-panel" class="hidden">
+                <div class="pitcher-panel-title">投手交代 ― だれに代えますか？</div>
+                <div id="pitcher-list"></div>
+                <button class="btn btn-secondary" id="btn-pitcher-cancel">このまま続投</button>
             </div>
 
             <!-- メッセージ表示 -->
