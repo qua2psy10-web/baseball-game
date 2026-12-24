@@ -308,6 +308,7 @@ const Game = {
         this.noHitBroken = false;    // 相手の初ヒットの実況をしたか
         this.behindThisPlay = false; // このプレーで点が入る前にリードされていたか
         this.walkOffFlip = false;    // サヨナラの一打がリードされた状態からの逆転だったか
+        this.grandFinale = false;    // サヨナラの花火を見せる時間（ミリ秒）。0/false なら通常
         this.hits = { away: 0, home: 0 };
         this.errors = { away: 0, home: 0 };
         this.runners = { first: null, second: null, third: null };
@@ -642,7 +643,7 @@ const Game = {
                 AudioSystem.homeRun(); this.crowdReact('hr'); this.celebrateHomeRun(starts.length);
                 this.hits[side]++;
                 const runs = starts.length;
-                const glow = this.homeRunAfterglow(runs === 4 ? (this.grandFinale ? 'サヨナラ満塁ホームラン！' : '満塁ホームラン！') : this.grandFinale ? 'サヨナラホームラン！' : `${runs}点`, starts);
+                const glow = this.homeRunAfterglow(runs === 4 ? (this.grandFinale ? (this.hrFlip ? '逆転サヨナラ満塁ホームラン！' : 'サヨナラ満塁ホームラン！') : '満塁ホームラン！') : this.grandFinale ? (this.hrFlip ? '逆転サヨナラホームラン！' : 'サヨナラホームラン！') : `${runs}点`, starts);
                 this.advanceRunners(side, 4);
                 this.announceHomeRun({ runs });
                 this.endPlateAppearance(glow ? null : 'ホームラン！', { afterglow: glow });
@@ -804,9 +805,15 @@ const Game = {
     checkWalkOff(delay = 3500) {
         const flip = this.behindThisPlay;
         this.behindThisPlay = false;
+        const finale = this.grandFinale;
+        this.grandFinale = false;
         if (!this.isTop && this.inning >= this.settings.innings && this.score.home > this.score.away) {
             this.walkOffFlip = flip;
             this.state = 'over';
+            // ホームラン以外の逆転サヨナラでも花火を上げる（ホームランならもう上がっている）
+            if (flip && !finale && this.mode === 'season') {
+                delay = Math.max(delay, GameEngine.launchComebackFireworks() + 2700);
+            }
             this.later(() => this.endGame(true), delay); // 花火を見せてから結果画面へ
             return true;
         }
@@ -998,8 +1005,13 @@ const Game = {
         const walkOff = this.mode === 'season' && !this.isTop
             && this.inning >= this.settings.innings && this.score.home + runs > this.score.away;
         if (!walkOff) { GameEngine.launchFireworks(5); return; }
+        // 逆転サヨナラ（打つ前はリードされていた）か
+        this.hrFlip = this.score.home < this.score.away;
         // 花火が打ち上げ終わってから、火花が消えるまで待って結果画面へ
-        const ms = runs === 4 ? GameEngine.launchGrandFinale() : GameEngine.launchWalkOffFireworks();
+        // 満塁は23発、逆転サヨナラは18発、それ以外のサヨナラは13発
+        const ms = runs === 4 ? GameEngine.launchGrandFinale()
+            : this.hrFlip ? GameEngine.launchComebackFireworks()
+            : GameEngine.launchWalkOffFireworks();
         this.grandFinale = ms + 2700;
     },
 
