@@ -870,10 +870,13 @@ const Game = {
 
     // シングル・ツーベースの進塁と結果表示。
     // シングルの二塁走者、ツーベースの一塁走者は（試合モードで）40%でホームを狙い、そのうち30%はタッチアウト
+    // ホームを狙わなかったシングルでは、打者が5%で二塁を狙ってタッチアウトになる（走塁死）
     hitWithRunners(type, direction, label) {
         const side = this.battingSide;
         const from = type === 'single' ? 'second' : 'first';
         const hadRunner = !!this.runners[from];
+        // 走塁死の場面を伝えるため、ヒット前の点差を覚えておく（打っているチームから見た点差）
+        const before = side === 'home' ? this.score.home - this.score.away : this.score.away - this.score.home;
         const runs = this.advanceRunners(side, type === 'single' ? 1 : 2);
         const alreadyWon = side === 'home' && this.inning >= this.settings.innings && this.score.home > this.score.away;
         let extra = null;
@@ -886,12 +889,32 @@ const Game = {
             if (extra === 'out') this.outs++;
             else this.addRuns(side, 1);
         }
-        if (extra && this.settings.commentary) {
-            const walkOff = extra === 'safe' && side === 'home' && this.inning >= this.settings.innings && this.score.home > this.score.away;
-            Commentary.runnerHome({ ours: side === 'home', out: extra === 'out', from, walkOff, threeOuts: this.outs >= 3 });
+        // 打者走者の二塁憤死（シングルで、二塁が空いていて、ホーム突入がなかったとき）
+        let stretch = false;
+        if (this.mode === 'season' && type === 'single' && !extra && !alreadyWon && !this.runners.second && this.runners.first && Math.random() < 0.05) {
+            stretch = true;
+            this.runners.first = null;
+            this.outs++;
         }
-        if (extra === 'out') { AudioSystem.out(); }
-        this.endPlateAppearance(extra === 'out' ? `${label}（走者はホームでアウト）` : label, {});
+        const out = extra === 'out' || stretch;
+        if ((extra || stretch) && this.settings.commentary) {
+            const last = this.inning >= this.settings.innings;
+            const walkOff = extra === 'safe' && side === 'home' && last && this.score.home > this.score.away;
+            const threeOuts = this.outs >= 3;
+            const lead = side === 'home' ? this.score.home - this.score.away : this.score.away - this.score.home;
+            // このアウトで試合が終わる：裏の攻撃でリードされたまま / 表の攻撃で後攻がリード
+            const gameOver = out && threeOuts && last && lead < 0;
+            const opts = {
+                ours: side === 'home', out, from, walkOff, threeOuts, gameOver, outs: this.outs,
+                // ホームでアウトになった走者が、同点・勝ち越しの走者だったか
+                tying: extra === 'out' && lead === -1, goAhead: extra === 'out' && lead === 0,
+                close: last && Math.abs(lead) <= 2, runs, before
+            };
+            if (stretch) Commentary.stretchOut(opts);
+            else Commentary.runnerHome(opts);
+        }
+        if (out) { AudioSystem.out(); }
+        this.endPlateAppearance(extra === 'out' ? `${label}（走者はホームでアウト）` : stretch ? `${label}（打者は二塁を狙ってアウト）` : label, {});
     },
 
     // 押し出し式の進塁（四球）
