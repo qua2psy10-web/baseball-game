@@ -657,6 +657,34 @@ const Commentary = {
         this.say(lines, { queue: true });
     },
 
+    // 相手の送りバント
+    // opts: { team, success, moved（送られた走者の元の塁）, forced（失敗で封殺された塁 second/third。小フライなら null）,
+    //         outs（アウト後）, bases（プレー後の塁）, late（終盤の1点差以内）, diff（あなたから見た点差） }
+    cpuBunt({ team = '', success = true, moved = [], forced = null, outs = 1, bases = [], late = false, diff = 0 } = {}) {
+        const names = { first: '一', second: '二', third: '三' };
+        const where = bases.length ? (bases.length === 3 ? '満塁' : bases.map(b => names[b]).join('、') + '塁') : 'ランナーなし';
+        const count = outs === 1 ? 'ワンアウト' : 'ツーアウト';
+        if (success) {
+            const lines = [`${team}、ここは送りバント。`, this.pickOne(['きっちり一塁線に転がしました。', 'ピッチャー前に転がしました。']), '一塁はアウト。'];
+            if (moved.length === 2) lines.push('ランナーはそれぞれ進みました。');
+            else if (moved[0] === 'second') lines.push('二塁ランナーは三塁へ進みました。');
+            else lines.push('一塁ランナーは二塁へ進みました。');
+            lines.push(`${count}${where}。` + (bases.includes('third') ? '外野フライでも1点の場面です。' : '得点圏にランナーを進められました。'));
+            if (late) lines.push(diff > 0 ? '1点を返そうと、手堅く送ってきました。' : diff === 0 ? '終盤の同点、1点を取りにきています。' : '追加点を狙って、手堅く送ってきました。');
+            else lines.push('ここはしっかり守りたいところです。');
+            this.say(lines, { excited: false });
+            return;
+        }
+        if (forced) {
+            const b = forced === 'third' ? '三塁' : '二塁';
+            const lines = [`${team}、送りバントの構え。`, 'バントは強い！', `素早く${b}へ送球、フォースアウト！`, 'バント失敗、先のランナーを封殺しました！'];
+            lines.push(`${count}${where}。うまく守りました！`);
+            this.say(lines);
+            return;
+        }
+        this.say([`${team}、送りバントの構え。`, 'あーっと、小フライ！', 'キャッチャーが捕りました！バント失敗！', `ランナーは進めず、${count}${where}です。`]);
+    },
+
     // 進塁打（内野ゴロの間に走者が進む）
     // opts: { ours（あなたの攻撃）, kind: score（三塁走者生還）/ third（二塁→三塁）/ second（一塁→二塁）, direction,
     //         walkOff, outs（アウト後）, tying / goAhead（同点・勝ち越しの1点）, late（終盤）, scoring（得点圏に走者が残る） }

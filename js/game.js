@@ -502,6 +502,7 @@ const Game = {
         this.cpuChangeChecked = false; // この打席で相手の投手交代を判定したか
         this.autoChangeChecked = false; // この打席で（おまかせの守りの）投手交代を判定したか
         this.cpuPinchChecked = false; // この打席で相手の代打を判定したか
+        this.cpuBuntChecked = false; // この打席で相手の送りバントを判定したか
     },
 
     // ===== プレイヤーの打撃 =====
@@ -969,6 +970,7 @@ const Game = {
         if (this.state === 'over') return;
         if (this.tryCpuPinch(() => this.readyToPitch())) return;
         if (this.tryCpuSteal(() => this.readyToPitch())) return;
+        if (this.tryCpuBunt()) return;
         this.announceNoHitWatch();
         this.state = 'aiming';
         GameEngine.resetFielders();
@@ -1702,6 +1704,7 @@ const Game = {
         if (this.state === 'over') return;
         if (this.tryCpuPinch(() => this.cpuAtBat())) return;
         if (this.tryCpuSteal(() => this.cpuAtBat())) return;
+        if (this.tryCpuBunt()) return;
         if (this.tryAutoPitcherChange(() => this.cpuAtBat())) return;
         this.announceNoHitWatch();
         this.state = 'cpu';
@@ -2860,6 +2863,52 @@ const Game = {
     // 相手チームの盗塁（相手の攻撃で、各打席の始めに一度だけ判定）
     // 一塁走者の二盗（二塁が空いているとき）か、二塁走者の三盗（三塁が空いているとき）
     // 走ったら true を返し、結果を見せたあと next() で打席に戻る
+    // 相手の送りバント（打席の最初に一度だけ判定）。一塁か二塁に走者がいて三塁が空き、2アウト未満のとき。起きたら true
+    // ノーアウトなら一、二塁30%・一塁25%・二塁15%、ワンアウトなら5%。終盤の2点差以内なら1.5倍。
+    // 成功すると走者が1つずつ進み打者はアウト。失敗（約2割、守備がうまいほど増える）すると先の走者が封殺される
+    tryCpuBunt() {
+        if (this.mode !== 'season' || !this.isTop || this.outs >= 2 || this.cpuBuntChecked) return false;
+        this.cpuBuntChecked = true;
+        if (this.balls > 0 || this.strikes > 0 || this.cpuPinch) return false; // 代打にはバントさせない
+        const r = this.runners;
+        if (r.third || (!r.first && !r.second)) return false;
+        let chance = this.outs === 1 ? 0.05 : r.first && r.second ? 0.3 : r.first ? 0.25 : 0.15;
+        const diff = this.score.home - this.score.away; // あなたから見た点差
+        const late = this.inning >= this.settings.innings - 1;
+        if (late && Math.abs(diff) <= 2) chance *= 1.5;
+        if (Math.random() >= chance) return false;
+
+        const range = this.playerTeam.stats.fielding.range + this.defBoost('home').range;
+        const success = Math.random() >= 0.2 + (range - 70) * 0.005;
+        this.state = 'result';
+        this.pitchCount++;
+        AudioSystem.batHit();
+        GameEngine.hitBall(0, 'bunt');
+        const moved = ['first', 'second'].filter(b => r[b]);
+        let forced = null; // 失敗で封殺された塁
+        if (success) {
+            this.runners = { first: null, second: r.first, third: r.second };
+        } else if (r.first) {
+            // 先の走者を封殺。打者は一塁に残る
+            forced = r.second ? 'third' : 'second';
+            this.runners = { first: { name: 'Batter' }, second: r.second ? r.first : null, third: null };
+        }
+        // 二塁走者だけで失敗したときは小フライで打者がアウト、走者はそのまま
+        AudioSystem.out();
+        this.crowdReact(success ? 'hit' : 'out');
+        if (this.settings.commentary) {
+            Commentary.cpuBunt({
+                team: this.cpuTeam.name, success, moved, forced, outs: this.outs + 1,
+                bases: ['first', 'second', 'third'].filter(b => this.runners[b]),
+                late: late && Math.abs(diff) <= 1, diff
+            });
+        }
+        const name = `${this.cpuTeam.nickname}：`;
+        const label = success ? `${name}送りバント成功` : forced ? `${name}バント失敗（${forced === 'third' ? '三塁' : '二塁'}封殺）` : `${name}バント失敗（小フライ）`;
+        this.endPlateAppearance(label, { out: true });
+        return true;
+    },
+
     tryCpuSteal(next) {
         if (this.mode !== 'season' || !this.isTop || this.outs >= 3 || this.cpuStealChecked) return false;
         this.cpuStealChecked = true;
