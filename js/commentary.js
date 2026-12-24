@@ -377,7 +377,8 @@ const Commentary = {
         this.say(lines, { excited: false });
     },
 
-    bunt({ kind = 'sacrifice', runs = 0, walkOff = false, threeOuts = false, runnerHome = false } = {}) {
+    // 送りバントでは moved（送られた走者の元の塁）, outs（アウト後）, bases（プレー後の塁）, late（終盤の1点差以内）, diff（あなたから見た点差）も使う
+    bunt({ kind = 'sacrifice', runs = 0, walkOff = false, threeOuts = false, runnerHome = false, moved = [], outs = 1, bases = [], late = false, diff = 0 } = {}) {
         if (kind === 'foul') {
             this.say([this.pickOne(['バントはファウル。', '転がせません、ファウルです。'])], { excited: false });
             return;
@@ -405,7 +406,18 @@ const Commentary = {
         } else if (runs > 0) {
             lines = ['スクイズ！', '三塁ランナーがホームイン！'];
         } else {
-            lines = [this.pickOne(['きっちり決めた！送りバント成功！', '送りバント成功！ランナーを進めました！'])];
+            // 送りバント（犠牲バント）
+            const names = { first: '一', second: '二', third: '三' };
+            const where = bases.length === 3 ? '満塁' : bases.map(b => names[b]).join('、') + '塁';
+            lines = [this.pickOne(['ピッチャー前に転がした！', '一塁線に転がした！', '三塁線に絶妙なバント！']), '一塁はアウト。'];
+            if (moved.length === 2) lines.push('ランナーはそれぞれ進んで、送りバント成功！');
+            else if (moved[0] === 'second') lines.push('二塁ランナーは三塁へ。送りバント成功！');
+            else lines.push(this.pickOne(['ランナーは二塁へ。きっちり決めた、送りバント成功！', 'ランナーは二塁へ。送りバント成功です！']));
+            if (outs === 2) lines.push(`ツーアウト${where}。あとは次のバッターに託します。`);
+            else lines.push(`ワンアウト${where}。` + (bases.includes('third') ? '犠牲フライでも1点の場面です。' : '得点圏にランナーを進めました。'));
+            if (late) lines.push(diff < 0 ? '1点を追う終盤、手堅い作戦です。' : diff === 0 ? '終盤の同点、1点をもぎ取りにいきます。' : '追加点へ、手堅くいきます。');
+            this.say(lines);
+            return;
         }
         if (walkOff) lines.push(kind === 'safety' ? 'サヨナラです！' : 'サヨナラスクイズ！', '試合が決まりました！');
         else if (runs > 0) lines.push('1点が入ります！');
