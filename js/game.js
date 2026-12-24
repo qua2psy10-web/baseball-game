@@ -438,7 +438,10 @@ const Game = {
         GameEngine.resetFielders();
         this.updateUI();
 
-        this.tryAutoDefense();
+        // 終盤の守備固め。入ったときは表示して、実況を聞き終えてからプレーを始める
+        const def = this.tryAutoDefense();
+        const defLabel = def === 'away' ? `（${this.cpuTeam.nickname}が守備固め）` : def === 'home' ? '（守備固め）' : '';
+        const wait = def ? 5500 : 1600;
 
         // 応援団はあなたのチームの攻撃中だけ
         if (this.isTop || !this.settings.crowd) AudioSystem.ouenStop();
@@ -448,17 +451,17 @@ const Game = {
             this.state = 'result';
             this.setControls('pitching');
             this.showResult(`${this.extraLabel}${this.inning}回表 守備${tbLabel || '（あなたが投げます）'}`);
-            this.later(() => this.readyToPitch(), 1600);
+            this.later(() => this.readyToPitch(), wait);
         } else if (this.isTop) {
             this.state = 'cpu';
             this.setControls('cpu');
-            this.showResult(`${this.extraLabel}${this.inning}回表 ${this.cpuTeam.nickname}の攻撃${tbLabel}`);
-            this.later(() => this.cpuAtBat(), 1600);
+            this.showResult(`${this.extraLabel}${this.inning}回表 ${this.cpuTeam.nickname}の攻撃${tbLabel}${defLabel}`);
+            this.later(() => this.cpuAtBat(), wait);
         } else {
             this.state = 'idle';
             this.setControls('batting');
-            this.showResult(`${this.extraLabel}${this.inning}回裏 あなたの攻撃${tbLabel}`);
-            this.later(() => this.startPitching(), 1600);
+            this.showResult(`${this.extraLabel}${this.inning}回裏 あなたの攻撃${tbLabel}${defLabel}`);
+            this.later(() => this.startPitching(), wait);
         }
     },
 
@@ -2551,16 +2554,19 @@ const Game = {
     // 相手：最終回の1つ前の回の裏から、1〜3点リード
     // あなた（おまかせ）：最終回以降の表、1〜3点リード
     tryAutoDefense() {
-        if (this.mode !== 'season' || !this.defBench) return;
+        if (this.mode !== 'season' || !this.defBench) return null;
         if (!this.isTop) {
             const lead = this.score.away - this.score.home;
-            if (this.defIn.away.length || this.inning < this.settings.innings - 1 || lead < 1 || lead > 3) return;
+            if (this.defIn.away.length || this.inning < this.settings.innings - 1 || lead < 1 || lead > 3) return null;
             this.applyDefense('away', this.defBench.away, true);
+            return 'away';
         } else if (this.settings.pitchMode !== 'manual') {
             const lead = this.score.home - this.score.away;
-            if (this.defIn.home.length || this.inning < this.settings.innings || lead < 1 || lead > 3) return;
+            if (this.defIn.home.length || this.inning < this.settings.innings || lead < 1 || lead > 3) return null;
             this.applyDefense('home', this.defBench.home, true);
+            return 'home';
         }
+        return null;
     },
 
     // 守備固めの画面を開く（自分で投げるとき、投球前）
