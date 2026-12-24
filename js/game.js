@@ -1833,14 +1833,24 @@ const Game = {
         this.state = 'ibb';
         this.updatePickoffButton();
         AudioSystem.ball();
+        // 歩かされた側から見た、敬遠の前の点差
+        const before = ours ? this.score.home - this.score.away : this.score.away - this.score.home;
         const runs = this.forceAdvance(side);
         this.crowdReact(ours ? 'strikeout' : 'hit'); // 歩かされた側の客席からはため息
+        // 実況を最後まで聞かせてから次へ（次の投球の実況で途中で切れないように）
+        let wait = 0;
         if (this.settings.commentary) {
             const walkOff = ours && runs > 0 && this.inning >= this.settings.innings && this.score.home > this.score.away;
-            Commentary.intentionalWalk({ ours, runs, walkOff, loaded });
+            const pinch = ours ? this.pinchHitter : this.cpuPinch;
+            wait = Commentary.intentionalWalk({
+                ours, runs, walkOff, loaded, team: this.cpuTeam.name, outs: this.outs,
+                bases: ['first', 'second', 'third'].filter(b => this.runners[b]),
+                pinch: pinch ? pinch.name : '', inning: this.inning,
+                tying: runs > 0 && before === -1, goAhead: runs > 0 && before === 0
+            });
         }
         const name = ours ? '' : `${this.cpuTeam.nickname}：`;
-        this.endPlateAppearance(runs ? `${name}敬遠で押し出し` : `${name}敬遠`, {});
+        this.endPlateAppearance(runs ? `${name}敬遠で押し出し` : `${name}敬遠`, { wait });
     },
 
     // ===== 牽制 =====

@@ -426,19 +426,34 @@ const Commentary = {
 
     // 敬遠の実況
     // opts: { ours（あなたの打者が歩かされた）, runs, walkOff, loaded }
-    intentionalWalk({ ours = true, runs = 0, walkOff = false, loaded = false } = {}) {
+    // opts（追加）: { team（相手チーム名）, outs, bases（敬遠のあとの塁）, pinch（代打の名前）, inning, tying / goAhead（押し出しの1点が同点・勝ち越し） }
+    // 読み上げにかかるおおよその時間（ms）を返す
+    intentionalWalk({ ours = true, runs = 0, walkOff = false, loaded = false, team = '', outs = 0, bases = [], pinch = '', inning = 9, tying = false, goAhead = false } = {}) {
+        const names = { first: '一', second: '二', third: '三' };
+        const where = bases.length === 3 ? '満塁' : bases.map(b => names[b]).join('、') + '塁';
+        const count = outs === 0 ? 'ノーアウト' : outs === 1 ? 'ワンアウト' : 'ツーアウト';
+        let lines;
+        let excited = true;
         if (ours) {
-            const lines = ['ここで相手ベンチが動きました。', '申告敬遠です！', this.pickOne(['勝負を避けました！', 'この打者との勝負を避けました！'])];
+            // あなたの打者が歩かされた
+            lines = ['ここで相手ベンチが動きました。', team ? `${team}、申告敬遠です！` : '申告敬遠です！'];
+            lines.push(pinch ? `代打${pinch}との勝負を避けました！` : this.pickOne(['勝負を避けました！', 'この打者との勝負を避けました！']));
             if (walkOff) lines.push('押し出しでサヨナラ！', 'まさかの幕切れです！');
-            else if (runs > 0) lines.push('押し出しで1点が入ります！');
-            else lines.push('塁が埋まって、次の打者との勝負です！');
-            this.say(lines);
-            return;
+            else if (runs > 0) lines.push(tying ? '押し出しで同点！' : goAhead ? '押し出しで勝ち越し！' : '押し出しで1点が入ります！');
+            else if (bases.length === 3) lines.push(`${count}満塁。`, outs < 2 ? '内野ゴロでホームゲッツーを狙う、満塁策です。' : 'どこでもアウトが取れる、満塁策です。', '次のバッターに期待がかかります！');
+            else lines.push(`${count}${where}。`, outs < 2 ? 'ダブルプレーを狙う作戦です。' : '次のバッターとの勝負を選びました。', `${inning}回の大事な場面、次のバッターに期待がかかります！`);
+        } else {
+            // あなたの投手が歩かせた（落ち着いた声）
+            excited = false;
+            lines = ['ここは申告敬遠を選びました。'];
+            if (pinch) lines.push(`代打${pinch}との勝負を避けます。`);
+            if (runs > 0) lines.push('満塁での敬遠、押し出しで1点を与えました。', tying ? 'これで同点です。' : goAhead ? '勝ち越しを許しました。' : '苦しい選択です。');
+            else if (bases.length === 3) lines.push(`${count}満塁。`, outs < 2 ? 'ホームゲッツーを狙う満塁策です。' : 'どこでもアウトが取れる形にしました。');
+            else lines.push(`${count}${where}。`, outs < 2 ? 'ゲッツー狙いで、次の打者と勝負です。' : this.pickOne(['一塁を埋めて、次の打者と勝負です。', '無理をせず、次の打者と勝負です。']));
         }
-        const lines = ['ここは申告敬遠を選びました。', this.pickOne(['一塁を埋めて、次の打者と勝負です。', '無理をせず、一塁へ歩かせます。'])];
-        if (runs > 0) lines.splice(1, 1, '満塁での敬遠、押し出しで1点を与えました。');
-        else if (loaded) lines.push('塁が埋まりました。');
-        this.say(lines, { excited: false });
+        this.say(lines, { excited });
+        // 1文字あたり 落ち着いた声は約0.13秒、盛り上がった声は約0.11秒。文の切れ目に0.3秒
+        return Math.round(lines.join('').length * (excited ? 110 : 130) + lines.length * 300);
     },
 
     // ボークの実況
