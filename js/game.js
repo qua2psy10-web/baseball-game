@@ -328,6 +328,7 @@ const Game = {
         this.pitcher = this.staff[0];
         this.usedPitchers = [0];
         this.tiredSaid = false;
+        this.runsAllowed = 0; // いまのあなたの投手が取られた点
         // 相手チームの投手陣
         this.cpuStaff = buildPitchingStaff(cpuTeam);
         this.cpuPitcher = this.cpuStaff[0];
@@ -435,7 +436,7 @@ const Game = {
         const sb = document.getElementById('scoreboard');
         if (sb) sb.classList.toggle('hidden', !season);
         const pc = document.getElementById('pitchcount-display');
-        if (pc) pc.parentElement.classList.toggle('hidden', !(mode === 'pitching' || (mode === 'batting' && season)));
+        if (pc) pc.parentElement.classList.toggle('hidden', !(mode === 'pitching' || ((mode === 'batting' || mode === 'cpu') && season)));
         if (hint) {
             hint.textContent = mode === 'batting'
                 ? '球がホームに来た瞬間にタップでスイング！'
@@ -450,6 +451,7 @@ const Game = {
         this.ibbChecked = false; // この打席で相手の敬遠を判定したか
         this.cpuStealChecked = false; // この打席で相手の盗塁を判定したか
         this.cpuChangeChecked = false; // この打席で相手の投手交代を判定したか
+        this.autoChangeChecked = false; // この打席で（おまかせの守りの）投手交代を判定したか
     },
 
     // ===== プレイヤーの打撃 =====
@@ -840,6 +842,7 @@ const Game = {
         if (runs <= 0) return;
         if (side === 'home' && this.score.home < this.score.away) this.behindThisPlay = true;
         if (side === 'home') this.cpuRunsAllowed = (this.cpuRunsAllowed || 0) + runs;
+        else this.runsAllowed = (this.runsAllowed || 0) + runs;
         this.score[side] += runs;
         this.maxDeficit = Math.max(this.maxDeficit || 0, this.score.away - this.score.home);
         AudioSystem.score();
@@ -1596,8 +1599,11 @@ const Game = {
     cpuAtBat() {
         if (this.state === 'over') return;
         if (this.tryCpuSteal(() => this.cpuAtBat())) return;
+        if (this.tryAutoPitcherChange(() => this.cpuAtBat())) return;
         this.announceNoHitWatch();
         this.state = 'cpu';
+        // おまかせの守りでは1打席を約4球として数える
+        if (this.mode === 'season') this.pitchCount += 4;
 
         const bat = this.cpuTeam.stats.batting;
         const k = this.diff.cpuPower;
@@ -1610,6 +1616,13 @@ const Game = {
             single: 0.15 * (bat.contact / 75) * k,
             strikeout: 0.2
         };
+        // 投げている投手の特徴（先発と比べて）と疲れを反映する
+        if (this.staff && this.pitcher) {
+            const s0 = this.staff[0], pit = this.pitcher, f = this.fatigue;
+            p.strikeout += (pit.velocity + pit.movement - s0.velocity - s0.movement) * 0.002 - f * 0.05;
+            p.walk *= 1 - (pit.control - s0.control) * 0.012 + f * 0.3;
+            ['hr', 'double', 'single'].forEach(key => { p[key] *= 1 + f * 0.3; });
+        }
 
         const side = 'away';
         let r = Math.random();
@@ -2243,6 +2256,7 @@ const Game = {
         this.pitcher = next;
         if (!this.usedPitchers.includes(next.id)) this.usedPitchers.push(next.id);
         this.pitchCount = 0;
+        this.runsAllowed = 0;
         this.recentPitches = [];
         this.tiredSaid = false;
         this.renderPitchButtons();
@@ -2359,6 +2373,49 @@ const Game = {
         } else {
             this.endPlateAppearance('スクイズ失敗 ダブルプレー', { out: true });
         }
+    },
+
+    // あなたのチームの投手交代（おまかせの守りのとき。相手の各打席の始めに一度だけ判定）
+    // 相手チームと同じ考え方：最終回以降に1〜3点リードなら守護神、疲れたり打ち込まれたりしたら中継ぎ
+    tryAutoPitcherChange(next) {
+        if (this.mode !== 'season' || !this.isTop || this.autoChangeChecked || !this.staff) return false;
+        this.autoChangeChecked = true;
+        const cur = this.pitcher;
+        const closer = this.staff[4];
+        const free = this.staff.filter(p => !this.usedPitchers.includes(p.id));
+        if (!free.length) return false;
+        const lead = this.score.home - this.score.away;
+        let pick = null, reason = '';
+        if (cur !== closer && free.includes(closer) && this.inning >= this.settings.innings && lead >= 1 && lead <= 3) {
+            pick = closer; reason = 'save';
+        } else if (this.fatigue > 0 || this.runsAllowed >= (cur.id === 0 ? 5 : 3)) {
+            reason = this.fatigue > 0 ? 'tired' : 'battered';
+            const relievers = free.filter(p => p !== closer);
+            const pool = relievers.length ? relievers : free;
+            pick = pool[Math.floor(Math.random() * pool.length)];
+        }
+        if (!pick) return false;
+
+        const count = this.pitchCount, runs = this.runsAllowed, tired = this.fatigue > 0;
+        this.pitcher = pick;
+        this.usedPitchers.push(pick.id);
+        this.pitchCount = 0;
+        this.runsAllowed = 0;
+        this.recentPitches = [];
+        this.tiredSaid = false;
+        this.renderPitchButtons();
+        this.state = 'result';
+        this.showResult(`投手交代：${cur.name} → ${pick.name}`);
+        if (this.settings.commentary) {
+            Commentary.pitcherChange({
+                from: cur.name, to: pick.name, type: pick.type, role: pick.role,
+                count, tired, runs, reason, maxKmh: this.maxKmh(pick),
+                best: this.getPitchName(pick.best), last: this.usedPitchers.length >= this.staff.length
+            });
+        }
+        this.updateUI();
+        this.later(() => { this.state = 'cpu'; next(); }, 3000);
+        return true;
     },
 
     // 相手チームの投手交代（あなたの攻撃で、各打席の始めに一度だけ判定）

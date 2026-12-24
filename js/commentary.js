@@ -252,9 +252,12 @@ const Commentary = {
     // opts: { kind: foul/safety/sacrifice/out, runs（スクイズの点）, walkOff, threeOuts }
     // 投手交代の実況
     // opts: { from, to, type（エース/速球派/技巧派/変化球派/守護神）, role, count（前の投手の球数）, tired, maxKmh, best, last（最後の投手） }
-    pitcherChange({ from = '', to = '', type = '', role = '', count = 0, tired = false, maxKmh = 145, best = '', last = false } = {}) {
+    pitcherChange({ from = '', to = '', type = '', role = '', count = 0, tired = false, maxKmh = 145, best = '', last = false, reason = '', runs = 0 } = {}) {
         const lines = ['ここで、ピッチャーの交代です。'];
-        if (count > 0) lines.push(tired ? `${count}球を投げた${from}、ここでお役御免です。` : `${from}は${count}球でマウンドを降ります。`);
+        // reason はおまかせの守りで自動交代したときの理由（'save' / 'battered' / 'tired'）
+        if (reason === 'save') lines.push('リードを守りきるため、ベンチが動きました。', `${from}は${count}球でマウンドを降ります。`);
+        else if (reason === 'battered') lines.push(`${runs}点を失った${from}、ここで交代です。`, '流れを断ち切れるか。');
+        else if (count > 0) lines.push(tired ? `${count}球を投げた${from}、ここでお役御免です。` : `${from}は${count}球でマウンドを降ります。`);
         else lines.push(`${from}は、1球も投げずに交代です。`);
         lines.push(`${from}に代わりまして、${to}がマウンドへ。`);
         const typeLine = {
