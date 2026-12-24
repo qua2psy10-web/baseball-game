@@ -1298,10 +1298,16 @@ const Game = {
 
     // バントの実況。kind: foul / safety（セーフティ成功）/ sacrifice（送りバント）/ out（走者なしでアウト）
     // アウトを数える前に呼ぶ
-    announceBunt(kind, runs = 0) {
+    // moved: 送りバントで進んだ走者の元の塁（'first' / 'second'）
+    announceBunt(kind, runs = 0, moved = []) {
         if (!this.settings.commentary) return;
         const walkOff = runs > 0 && this.inning >= this.settings.innings && this.score.home > this.score.away;
-        Commentary.bunt({ kind, runs, walkOff, threeOuts: kind !== 'foul' && kind !== 'safety' && this.outs + 1 >= 3 });
+        const diff = this.score.home - this.score.away;
+        Commentary.bunt({
+            kind, runs, walkOff, threeOuts: kind !== 'foul' && kind !== 'safety' && this.outs + 1 >= 3,
+            moved, outs: this.outs + 1, bases: ['first', 'second', 'third'].filter(b => this.runners[b]),
+            late: this.inning >= this.settings.innings - 1 && Math.abs(diff) <= 1, diff
+        });
     },
 
     showHrBanner(sub) {
@@ -2947,6 +2953,7 @@ const Game = {
         // 走者を1つずつ進める
         let runs = 0;
         if (r.third) runs++;
+        const moved = ['first', 'second'].filter(b => r[b]); // 送られた走者（実況用）
         this.runners = { first: null, second: r.first, third: r.second };
         this.addRuns('home', runs);
 
@@ -2956,7 +2963,7 @@ const Game = {
             this.announceBunt('safety', runs);
             this.endPlateAppearance('セーフティバント成功！', {});
         } else {
-            this.announceBunt(hadRunners ? 'sacrifice' : 'out', runs);
+            this.announceBunt(hadRunners ? 'sacrifice' : 'out', runs, moved);
             this.endPlateAppearance(runs ? 'スクイズ成功！' : hadRunners ? '送りバント成功' : 'バント アウト', { out: true });
         }
     },
