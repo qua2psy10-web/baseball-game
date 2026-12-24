@@ -588,16 +588,28 @@ const Commentary = {
 
     // ヒットで先の塁を狙った走者がホームへ突っ込んだときの実況（ヒットの実況のあとに続ける）
     // opts: { ours（あなたのチームの走者）, out, from: second/first, walkOff, threeOuts }
-    runnerHome({ ours = true, out = false, from = 'second', walkOff = false, threeOuts = false } = {}) {
+    // 走者のホーム突入。out のときは走塁死
+    // opts: { ours（あなたの攻撃）, out, from, walkOff, threeOuts, gameOver（このアウトで試合終了）, outs（アウト後）,
+    //         tying / goAhead（アウトになったのが同点・勝ち越しの走者）, close（最終回以降で2点差以内） }
+    runnerHome({ ours = true, out = false, from = 'second', walkOff = false, threeOuts = false, gameOver = false, outs = 1, tying = false, goAhead = false, close = false } = {}) {
         const who = from === 'first' ? '一塁ランナー' : '二塁ランナー';
+        const runner = tying ? '同点のランナー' : goAhead ? '勝ち越しのランナー' : '';
         if (out) {
             if (ours) {
-                const lines = [`${who}、三塁を回ってホームへ！`, 'バックホーム！', 'あーっと、タッチアウト！', '本塁憤死です。'];
-                if (threeOuts) lines.push('スリーアウト、チェンジです。');
+                const lines = [`${who}、三塁を回ってホームへ！`, 'バックホーム！', 'あーっと、タッチアウト！'];
+                lines.push(runner ? `${runner}が本塁で憤死です。` : '本塁憤死です。');
+                if (gameOver) lines.push('これでスリーアウト、試合終了です。', 'あと一歩、ホームが遠かった。');
+                else if (threeOuts) lines.push(close ? '惜しい走塁、スリーアウト、チェンジです。' : 'スリーアウト、チェンジです。');
+                else if (outs === 2) lines.push(this.pickOne(['これでツーアウト。', 'ツーアウトとなりました。']));
+                else lines.push(this.pickOne(['ここは三塁で止まるべきだったか。', '積極的な走塁でしたが、裏目に出ました。']));
                 this.say(lines, { excited: false, queue: true });
             } else {
-                const lines = [`${who}がホームを狙う！`, 'バックホーム！', 'タッチアウト！', '見事な返球でランナーを刺しました！'];
-                if (threeOuts) lines.push('スリーアウト、チェンジ！');
+                const lines = [`${who}がホームを狙う！`, 'バックホーム！', 'タッチアウト！'];
+                lines.push(runner ? `${runner}を本塁で刺しました！` : '見事な返球でランナーを刺しました！');
+                if (gameOver) lines.push('これでスリーアウト、試合終了！', '最後はバックホームで締めくくりました！');
+                else if (threeOuts) lines.push(close ? '好返球でピンチをしのいで、スリーアウト、チェンジ！' : 'スリーアウト、チェンジ！');
+                else if (outs === 2) lines.push('これでツーアウトです。');
+                else lines.push(this.pickOne(['外野からのストライク返球です！', '1点を防ぎました！']));
                 this.say(lines, { queue: true });
             }
             return;
@@ -610,6 +622,27 @@ const Commentary = {
         } else {
             this.say([`${who}も一気にホームイン。`, 'さらに1点を失いました。'], { excited: false, queue: true });
         }
+    },
+
+    // 打者走者の走塁死（シングルで二塁を狙ってタッチアウト）。opts は runnerHome と同じ
+    stretchOut({ ours = true, threeOuts = false, gameOver = false, outs = 1, close = false, runs = 0 } = {}) {
+        if (ours) {
+            const lines = ['バッター、一塁を回って二塁へ！', '外野から送球、', 'あーっと、タッチアウト！', '二塁を欲張りました。'];
+            if (runs > 0) lines.push(`得点は認められて、${runs}点が入っています。`);
+            if (gameOver) lines.push('これでスリーアウト、試合終了です。', '最後は走塁死で、反撃も及びませんでした。');
+            else if (threeOuts) lines.push(close ? '大事な場面で走塁ミス、スリーアウト、チェンジです。' : 'スリーアウト、チェンジです。');
+            else if (outs === 2) lines.push('これでツーアウト。ランナーがいなくなりました。');
+            else lines.push(this.pickOne(['もったいない走塁です。', '一塁で止まっておくべきでした。']));
+            this.say(lines, { excited: false, queue: true });
+            return;
+        }
+        const lines = ['バッター、二塁を狙う！', '外野から矢のような送球！', 'タッチアウト！', '打者走者を二塁で刺しました！'];
+        if (runs > 0) lines.push(`${runs}点は入りましたが、ランナーは消しました。`);
+        if (gameOver) lines.push('これでスリーアウト、試合終了！', '最後は外野の好返球でゲームセットです！');
+        else if (threeOuts) lines.push(close ? '好返球でピンチの芽を摘んで、スリーアウト、チェンジ！' : 'スリーアウト、チェンジ！');
+        else if (outs === 2) lines.push('これでツーアウトです。');
+        else lines.push('外野の好守備です！');
+        this.say(lines, { queue: true });
     },
 
     // サヨナラ勝ちで試合が終わったときの締めの実況（プレーの実況のあとに続ける）
