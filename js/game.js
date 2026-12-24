@@ -235,6 +235,21 @@ const Game = {
             this.playerPickoff();
         });
 
+        const btnDef = document.getElementById('btn-defsub');
+        if (btnDef) btnDef.addEventListener('click', (e) => {
+            e.stopPropagation();
+            AudioSystem.unlock();
+            this.openDefPanel();
+        });
+        const defPanel = document.getElementById('defsub-panel');
+        if (defPanel) defPanel.addEventListener('pointerdown', (e) => e.stopPropagation());
+        const btnDefCancel = document.getElementById('btn-defsub-cancel');
+        if (btnDefCancel) btnDefCancel.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.closeDefPanel();
+            if (this.state === 'defsub') { this.state = 'aiming'; this.updatePickoffButton(); }
+        });
+
         const btnPitcher = document.getElementById('btn-pitcher');
         if (btnPitcher) btnPitcher.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -352,6 +367,10 @@ const Game = {
         this.cpuBench = buildBench(cpuTeam);
         this.cpuUsedBench = [];
         this.cpuPinch = null;
+        // 守備固め（home: あなたのチーム / away: 相手チーム。入った選手は最後まで守る）
+        this.defBench = { home: buildDefenseBench(playerTeam), away: buildDefenseBench(cpuTeam) };
+        this.defIn = { home: [], away: [] };
+        this.closeDefPanel();
         // 相手チームの投手陣
         this.cpuStaff = buildPitchingStaff(cpuTeam);
         this.cpuPitcher = this.cpuStaff[0];
@@ -418,6 +437,8 @@ const Game = {
         const tbLabel = tiebreak ? '（無死一・二塁）' : '';
         GameEngine.resetFielders();
         this.updateUI();
+
+        this.tryAutoDefense();
 
         // 応援団はあなたのチームの攻撃中だけ
         if (this.isTop || !this.settings.crowd) AudioSystem.ouenStop();
@@ -704,6 +725,11 @@ const Game = {
         this.moveFieldersForBall(result);
 
         const side = this.battingSide;
+        if ((result.type === 'single' || result.type === 'double') && this.tryFinePlay(result.type)) {
+            AudioSystem.out(); this.crowdReact('out');
+            this.endPlateAppearance(side === 'home' ? 'ファインプレーに阻まれた…' : 'ファインプレー！ アウト', { out: true });
+            return;
+        }
         switch (result.type) {
             case 'foul':
                 if (this.strikes < 2) this.strikes++;
@@ -1696,6 +1722,11 @@ const Game = {
             this.crowdReact('hit');
             this.hitWithRunners('double', null, `${name}：二塁打`);
         } else if (pick('single')) {
+            if (this.tryFinePlay('single')) {
+                AudioSystem.out(); this.crowdReact('out');
+                this.endPlateAppearance(`${name}：ファインプレーでアウト`, { out: true });
+                return;
+            }
             this.hits[side]++;
             this.crowdReact('hit');
             this.hitWithRunners('single', null, `${name}：ヒット`);
@@ -1720,7 +1751,7 @@ const Game = {
     tryError(chance, kind, direction = null) {
         if (this.mode !== 'season') return false;
         const defense = this.battingSide === 'home' ? this.cpuTeam : this.playerTeam;
-        const skill = defense && defense.stats ? defense.stats.fielding.error : 70;
+        const skill = (defense && defense.stats ? defense.stats.fielding.error : 70) + this.defBoost(this.battingSide === 'home' ? 'away' : 'home').error;
         if (Math.random() >= chance * (1 + (70 - skill) / 50)) return false;
         const side = this.battingSide;
         const runs = this.advanceRunners(side, 1);
@@ -1790,6 +1821,12 @@ const Game = {
             const showIbb = this.mode === 'season' && this.isTop && this.state === 'aiming'
                 && this.balls === 0 && this.strikes === 0;
             ibb.classList.toggle('hidden', !showIbb);
+        }
+        const def = document.getElementById('btn-defsub');
+        if (def) {
+            const showDef = this.mode === 'season' && this.isTop && this.state === 'aiming'
+                && !!this.defBench && this.defIn.home.length < this.defBench.home.length;
+            def.classList.toggle('hidden', !showDef);
         }
         const change = document.getElementById('btn-pitcher');
         if (change) {
@@ -2359,7 +2396,8 @@ const Game = {
         }
 
         const speed = this.playerTeam.stats.fielding.range;
-        const successRate = (base === 'third' ? 0.25 : 0.55) + (speed - 70) * 0.01;
+        // 相手が守備固めで強肩の選手を入れていると刺されやすい
+        const successRate = (base === 'third' ? 0.25 : 0.55) + (speed - 70) * 0.01 - this.defBoost('away').arm * 0.01;
 
         if (Math.random() < successRate) {
             const to = nextOf[base];
@@ -2472,6 +2510,97 @@ const Game = {
         // 巧打者などのミートのうまさ（window）は当たりやすさに足す
         const contact = Math.min(99, ph.contact + bonus + (ph.window - 1) * 40);
         return { stats: { batting: { ...b, contact, power: ph.power + bonus, eye: ph.eye } } };
+    },
+
+    // 守備固めで上がった守備力（side: 'home' あなたのチーム / 'away' 相手チーム）
+    defBoost(side) {
+        const sum = { range: 0, arm: 0, error: 0 };
+        ((this.defIn && this.defIn[side]) || []).forEach(p => {
+            sum.range += p.d.range; sum.arm += p.d.arm; sum.error += p.d.error;
+        });
+        return sum;
+    },
+
+    // 守備固めの選手のファインプレー（ヒットになるはずの打球をアウトにする）。起きたら true
+    tryFinePlay(type) {
+        if (this.mode !== 'season') return false;
+        const side = this.battingSide === 'home' ? 'away' : 'home'; // 守っている側
+        const players = this.defIn[side];
+        if (!players.length) return false;
+        const range = this.defBoost(side).range;
+        if (Math.random() >= range * (type === 'single' ? 0.008 : 0.005)) return false;
+        // 長打になりそうな打球は外野手、それ以外は入っている選手のだれか
+        const p = (type === 'double' && players.find(x => x.pos === 'センター')) || players[Math.floor(Math.random() * players.length)];
+        if (this.settings.commentary) Commentary.finePlay({ name: p.name, pos: p.pos, mine: side === 'home' });
+        return true;
+    },
+
+    // 守備固めを入れる（players: 入る選手。side: 'home' / 'away'）
+    applyDefense(side, players, auto = false) {
+        players.forEach(p => { if (!this.defIn[side].includes(p)) this.defIn[side].push(p); });
+        const lead = side === 'home' ? this.score.home - this.score.away : this.score.away - this.score.home;
+        if (this.settings.commentary) {
+            Commentary.defensiveSub({
+                mine: side === 'home', team: (side === 'home' ? this.playerTeam : this.cpuTeam).name,
+                players: players.map(p => ({ name: p.name, pos: p.pos, type: p.type })), lead, queue: auto
+            });
+        }
+    },
+
+    // 終盤にリードしていれば、自動で守備固め（相手チームと、おまかせの守りのあなたのチーム）
+    // 相手：最終回の1つ前の回の裏から、1〜3点リード
+    // あなた（おまかせ）：最終回以降の表、1〜3点リード
+    tryAutoDefense() {
+        if (this.mode !== 'season' || !this.defBench) return;
+        if (!this.isTop) {
+            const lead = this.score.away - this.score.home;
+            if (this.defIn.away.length || this.inning < this.settings.innings - 1 || lead < 1 || lead > 3) return;
+            this.applyDefense('away', this.defBench.away, true);
+        } else if (this.settings.pitchMode !== 'manual') {
+            const lead = this.score.home - this.score.away;
+            if (this.defIn.home.length || this.inning < this.settings.innings || lead < 1 || lead > 3) return;
+            this.applyDefense('home', this.defBench.home, true);
+        }
+    },
+
+    // 守備固めの画面を開く（自分で投げるとき、投球前）
+    openDefPanel() {
+        if (this.state !== 'aiming' || !this.defBench) return;
+        const panel = document.getElementById('defsub-panel');
+        const list = document.getElementById('defsub-list');
+        if (!panel || !list) return;
+        this.state = 'defsub';
+        this.updatePickoffButton();
+        list.innerHTML = '';
+        const cards = [...this.defBench.home.filter(p => !this.defIn.home.includes(p)).map(p => [p]), null];
+        const free = this.defBench.home.filter(p => !this.defIn.home.includes(p));
+        if (free.length > 1) cards[cards.length - 1] = free;
+        cards.filter(Boolean).forEach(group => {
+            const card = document.createElement('button');
+            card.className = 'pitcher-card';
+            const both = group.length > 1;
+            card.innerHTML = both
+                ? `<div class="pc-head"><span class="pc-name">二人とも入れる</span><span class="pc-type">${group.map(p => p.name).join('・')}</span></div>
+                   <div class="pc-desc">内野も外野も固めて、リードを守りに行く</div>`
+                : `<div class="pc-head"><span class="pc-name">${group[0].name}</span><span class="pc-type">${group[0].type}</span><span class="pc-tag">${group[0].pos}</span></div>
+                   <div class="pc-stats"><span>守備範囲 +${group[0].d.range}</span><span>肩 +${group[0].d.arm}</span><span>確実性 +${group[0].d.error}</span></div>
+                   <div class="pc-desc">${group[0].desc}</div>`;
+            card.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.closeDefPanel();
+                this.showResult(`守備固め：${group.map(p => `${p.pos} ${p.name}`).join('、')}`);
+                this.applyDefense('home', group);
+                this.state = 'aiming';
+                this.updatePickoffButton();
+            });
+            list.appendChild(card);
+        });
+        panel.classList.remove('hidden');
+    },
+
+    closeDefPanel() {
+        const panel = document.getElementById('defsub-panel');
+        if (panel) panel.classList.add('hidden');
     },
 
     // 相手チームの代打（相手の攻撃で、各打席の始めに一度だけ判定）
@@ -2646,7 +2775,7 @@ const Game = {
 
         const to = base === 'first' ? 'second' : 'third';
         const speed = this.cpuTeam.stats.fielding.range;
-        const arm = this.playerTeam.stats.fielding.arm;
+        const arm = this.playerTeam.stats.fielding.arm + this.defBoost('home').arm;
         const rate = (to === 'third' ? 0.5 : 0.65) + (speed - 70) * 0.01 - (arm - 70) * 0.01;
         const prevState = this.state;
         this.state = 'result';
