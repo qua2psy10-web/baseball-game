@@ -250,6 +250,30 @@ const Commentary = {
 
     // バントの実況（バントはあなたのチームだけ）
     // opts: { kind: foul/safety/sacrifice/out, runs（スクイズの点）, walkOff, threeOuts }
+    // 投手交代の実況
+    // opts: { from, to, type（エース/速球派/技巧派/変化球派/守護神）, role, count（前の投手の球数）, tired, maxKmh, best, last（最後の投手） }
+    pitcherChange({ from = '', to = '', type = '', role = '', count = 0, tired = false, maxKmh = 145, best = '', last = false } = {}) {
+        const lines = ['ここで、ピッチャーの交代です。'];
+        if (count > 0) lines.push(tired ? `${count}球を投げた${from}、ここでお役御免です。` : `${from}は${count}球でマウンドを降ります。`);
+        else lines.push(`${from}は、1球も投げずに交代です。`);
+        lines.push(`${from}に代わりまして、${to}がマウンドへ。`);
+        const typeLine = {
+            'エース': 'チームのエースが、ここで登場です。',
+            '速球派': maxKmh >= 150 ? `最速${maxKmh}キロ、速球派の${to}です。力でねじ伏せられるか。` : `速球派の${to}です。力で押していきます。`,
+            '技巧派': `コントロールが持ち味の技巧派、${to}。得意の${best}で打たせて取ります。`,
+            '変化球派': `よく曲がる${best}が武器の${to}です。`,
+            '守護神': '満を持して、守護神の登場です！'
+        }[type];
+        if (typeLine) lines.push(typeLine);
+        if (last) lines.push('これでブルペンの投手は使い切りました。');
+        this.say(lines, { excited: type === '守護神' });
+    },
+
+    // 投手の疲れ（球数がスタミナを超えたとき、一度だけ）
+    pitcherTired({ name = '', count = 0 } = {}) {
+        this.say([`${name}、これが${count}球目。球威が落ちてきました。`, 'そろそろ交代も考える場面か。'], { excited: false, queue: true });
+    },
+
     // スクイズ失敗の実況（あなたのチームの攻撃）
     // opts: { kind（'home' 本塁でタッチアウト / 'popup' 小フライでダブルプレー）, threeOuts }
     squeezeFail({ kind = 'home', threeOuts = false } = {}) {
