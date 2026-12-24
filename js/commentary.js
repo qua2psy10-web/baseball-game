@@ -287,7 +287,7 @@ const Commentary = {
             '守護神': `相手の守護神、${to}。得意の${best}をどう打つか、ここが正念場です。`
         }[type];
         if (typeLine) lines.push(typeLine);
-        this.say(lines, { excited: reason === 'battered' });
+        this.say(lines, { excited: reason === 'battered', queue: true });
     },
 
     // 代打の実況（あなたのチームの攻撃）
@@ -310,11 +310,11 @@ const Commentary = {
     // 守備固めの実況
     // opts: { mine（あなたのチーム）, team, players: [{ name, pos, type }], lead（守る側のリード）, queue }
     defensiveSub({ mine = true, team = '', players = [], lead = 0, queue = false } = {}) {
-        const lines = [mine ? 'ここで守備固めです。' : `${team}、ここで守備固めに入ります。`];
-        players.forEach(p => lines.push(`${p.pos}に${p.name}が入ります。`));
-        if (players.length > 1) lines.push(mine ? '内野も外野も、守りを固めました。' : '内野も外野も、守りを固めてきました。');
+        const lines = [mine ? 'ここで守備固めです。' : `${team}、ここで守備交代。守備固めに入ります。`];
+        lines.push(`${players.map(p => `${p.pos}に${p.name}`).join('、')}が入ります。`);
+        if (players.length > 1) lines.push(mine ? '内野も外野も、守りを固めました。' : '内野も外野も守りを固めて、逃げ切りを図ります。');
         else if (players[0]) lines.push(players[0].type === '外野の名手' ? '守備範囲の広い、強肩の外野手です。' : 'エラーの少ない、堅実な内野手です。');
-        if (lead >= 1 && lead <= 3) lines.push(mine ? `${lead}点のリード、しっかり守りきりたいところです。` : `${lead}点のリードを、守りきるつもりです。`);
+        if (lead >= 1 && lead <= 3) lines.push(mine ? `${lead}点のリード、しっかり守りきりたいところです。` : `${lead}点差、ここから追いつけるか。`);
         this.say(lines, { excited: false, queue });
     },
 
@@ -336,7 +336,7 @@ const Commentary = {
         }[type];
         if (typeLine) lines.push(typeLine);
         if (scoring) lines.push(late ? '最終回のピンチ、ここは踏ん張りどころです。' : 'ピンチの場面、しっかり抑えたいところです。');
-        this.say(lines, { excited: false });
+        this.say(lines, { excited: false, queue: true });
     },
 
     // 相手の代打の結果（打球の実況のあとに続ける）
