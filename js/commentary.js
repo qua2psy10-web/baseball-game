@@ -428,7 +428,8 @@ const Commentary = {
     // opts: { ours（あなたの打者が歩かされた）, runs, walkOff, loaded }
     // opts（追加）: { team（相手チーム名）, outs, bases（敬遠のあとの塁）, pinch（代打の名前）, inning, tying / goAhead（押し出しの1点が同点・勝ち越し） }
     // 読み上げにかかるおおよその時間（ms）を返す
-    intentionalWalk({ ours = true, runs = 0, walkOff = false, loaded = false, team = '', outs = 0, bases = [], pinch = '', pinchType = '', inning = 9, tying = false, goAhead = false } = {}) {
+    // ibbCount（この試合で相手に敬遠された数）, diff（敬遠の前の、あなたから見た点差）, extra（延長）, last（最終回以降）
+    intentionalWalk({ ours = true, runs = 0, walkOff = false, loaded = false, team = '', outs = 0, bases = [], pinch = '', pinchType = '', inning = 9, tying = false, goAhead = false, ibbCount = 1, diff = 0, extra = false, last = false } = {}) {
         const names = { first: '一', second: '二', third: '三' };
         const where = bases.length === 3 ? '満塁' : bases.map(b => names[b]).join('、') + '塁';
         const count = outs === 0 ? 'ノーアウト' : outs === 1 ? 'ワンアウト' : 'ツーアウト';
@@ -436,15 +437,28 @@ const Commentary = {
         let excited = true;
         if (ours) {
             // あなたの打者が歩かされた
-            lines = ['ここで相手ベンチが動きました。', team ? `${team}、申告敬遠です！` : '申告敬遠です！'];
-            lines.push(!pinch ? this.pickOne(['勝負を避けました！', 'この打者との勝負を避けました！'])
+            const t = team || '相手';
+            lines = [this.pickOne(['ここで相手ベンチが動きました。', '相手の監督がベンチを出てきました。', 'おっと、キャッチャーが立ち上がった！'])];
+            lines.push(ibbCount >= 2 ? `${t}、この試合${ibbCount}つ目の申告敬遠です！` : this.pickOne([`${t}、申告敬遠です！`, `${t}は申告敬遠を選びました！`]));
+            lines.push(!pinch ? this.pickOne(['勝負を避けました！', 'この打者との勝負を避けました！', 'ここは歩かせる作戦です！', 'よほどこのバッターが怖いのでしょう！'])
                 : pinchType === '長距離砲' ? `一発のある代打${pinch}との勝負を避けました！`
                 : pinchType === '代打の切り札' ? `代打の切り札、${pinch}との勝負を避けました！`
                 : `代打${pinch}との勝負を避けました！`);
             if (walkOff) lines.push('押し出しでサヨナラ！', 'まさかの幕切れです！');
             else if (runs > 0) lines.push(tying ? '押し出しで同点！' : goAhead ? '押し出しで勝ち越し！' : '押し出しで1点が入ります！');
-            else if (bases.length === 3) lines.push(`${count}満塁。`, outs < 2 ? '内野ゴロでホームゲッツーを狙う、満塁策です。' : 'どこでもアウトが取れる、満塁策です。', '次のバッターに期待がかかります！');
-            else lines.push(`${count}${where}。`, outs < 2 ? 'ダブルプレーを狙う作戦です。' : '次のバッターとの勝負を選びました。', `${inning}回の大事な場面、次のバッターに期待がかかります！`);
+            else {
+                // 客席の反応（ときどき）
+                if (Math.random() < 0.5) lines.push(this.pickOne(['スタンドからはブーイングが起きています。', 'スタンドからため息がもれます。', '勝負してほしかった、という声も聞こえます。']));
+                if (bases.length === 3) lines.push(`${count}満塁。`, outs < 2 ? '内野ゴロでホームゲッツーを狙う、満塁策です。' : 'どこでもアウトが取れる、満塁策です。');
+                else lines.push(`${count}${where}。`, outs < 2 ? this.pickOne(['ダブルプレーを狙う作戦です。', 'ゲッツーで切り抜けようという作戦です。']) : this.pickOne(['次のバッターとの勝負を選びました。', '一塁を埋めて、守りやすくしました。']));
+                // 場面のしめくくり（延長・最終回・点差で変える）
+                const scene = extra ? `延長${inning}回` : `${inning}回`;
+                if (diff < 0) lines.push(this.pickOne([`${scene}、追いかける展開です。次のバッターで追いつきたい！`, `${-diff}点を追う${scene}、次のバッターに期待がかかります！`]));
+                else if (diff === 0) lines.push(this.pickOne([`同点の${scene}、勝ち越しのチャンスは次のバッターに託されました！`, `${scene}の大事な場面、次のバッターに期待がかかります！`]));
+                else lines.push(this.pickOne([`リードを広げたい${scene}、次のバッターの出番です！`, `${scene}、ここで追加点がほしいところです！`]));
+                // 二、三塁に走者がいれば、ヒット1本で2点入りうる
+                if (last && outs < 2 && (diff === 0 || (diff === -1 && bases.includes('second') && bases.includes('third')))) lines.push('一打サヨナラの場面です！');
+            }
         } else {
             // あなたの投手が歩かせた（落ち着いた声）
             excited = false;
