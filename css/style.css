@@ -1176,3 +1176,98 @@ input[type="text"] {
     font-weight: bold;
     color: #ffd54f;
 }
+
+/* シーズン戦 */
+#screen-league {
+    background: linear-gradient(180deg, #1a1a2e 0%, #2a2a4e 100%);
+    padding: 20px;
+    overflow-y: auto;
+}
+
+.lg-head {
+    text-align: center;
+    font-size: 16px;
+    margin: 16px 0;
+    line-height: 1.6;
+}
+
+.lg-vs {
+    font-size: 20px;
+    font-weight: bold;
+}
+
+.lg-final {
+    font-size: 22px;
+    font-weight: bold;
+    color: #ffd54f;
+}
+
+.lg-table td {
+    padding: 6px 2px;
+}
+
+.lg-table tr.lg-me td {
+    background: rgba(255, 107, 0, 0.3);
+}
+
+.lg-team {
+    text-align: left !important;
+    white-space: nowrap;
+}
+
+.lg-logo {
+    display: inline-block;
+    width: 22px;
+    height: 22px;
+    line-height: 22px;
+    border-radius: 50%;
+    text-align: center;
+    margin-right: 4px;
+    font-size: 12px;
+}
+
+.lg-name {
+    text-align: left !important;
+}
+
+.lg-leaders {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.lg-leader {
+    display: grid;
+    grid-template-columns: 5em 1fr auto;
+    gap: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 14px;
+}
+
+.league-buttons {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin: 20px 0 0;
+}
+
+.lg-result {
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.lg-result-head {
+    font-size: 20px;
+    font-weight: bold;
+    color: #ffd54f;
+    margin-bottom: 4px;
+}
+
+.lg-others {
+    margin-top: 8px;
+    font-size: 13px;
+    color: #ccc;
+}

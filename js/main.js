@@ -39,6 +39,38 @@ const ScreenManager = {
             case 'practice':
             case 'homerun':
                 this.mode = action;
+                this.leagueSetup = false;
+                Game.leagueMode = false;
+                this.showTeamSelect();
+                break;
+            case 'league':
+                // 続きのシーズンがあれば順位表へ、なければチームを選んで始める
+                this.mode = 'season';
+                if (League.load()) {
+                    this.showLeague();
+                } else {
+                    this.leagueSetup = true;
+                    this.showTeamSelect();
+                }
+                break;
+            case 'league-show':
+                Game.stopGame();
+                this.showLeague();
+                break;
+            case 'league-next': {
+                const opp = League.nextOpponent();
+                if (!opp) break;
+                this.mode = 'season';
+                this.selectedTeam = League.team(League.data.teamId);
+                Game.leagueMode = true;
+                this.showScreen('screen-game');
+                Game.startGame(this.selectedTeam, opp, 'season');
+                break;
+            }
+            case 'league-new':
+                if (League.active && !League.finished && !window.confirm('いまのシーズンの記録は消えます。新しいシーズンを始めますか？')) break;
+                League.reset();
+                this.leagueSetup = true;
                 this.showTeamSelect();
                 break;
             case 'settings':
@@ -49,6 +81,7 @@ const ScreenManager = {
                 this.showScreen('screen-ranking');
                 break;
             case 'back':
+                this.leagueSetup = false;
                 this.showScreen('screen-title');
                 break;
             case 'title':
@@ -76,7 +109,15 @@ const ScreenManager = {
 
     // チーム選択画面
     showTeamSelect() {
+        const title = document.getElementById('team-select-title');
+        if (title) title.textContent = this.leagueSetup ? 'シーズン戦のチームを選択' : 'チームを選択';
         this.showScreen('screen-team-select');
+    },
+
+    // シーズン戦の順位表
+    showLeague() {
+        League.render();
+        this.showScreen('screen-league');
     },
 
     // チームグリッド初期化
@@ -125,6 +166,14 @@ const ScreenManager = {
     // チーム決定
     confirmTeam() {
         if (!this.selectedTeam) return;
+
+        // シーズン戦：日程を作って順位表へ
+        if (this.leagueSetup) {
+            this.leagueSetup = false;
+            League.start(this.selectedTeam);
+            this.showLeague();
+            return;
+        }
 
         // CPUチームをランダムに選択
         const otherTeams = TEAMS.filter(t => t.id !== this.selectedTeam.id);
