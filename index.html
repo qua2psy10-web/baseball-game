@@ -16,9 +16,13 @@
             <h1 class="game-title">プロ野球マスター</h1>
             <p class="game-subtitle">PROFESSIONAL BASEBALL MASTER</p>
             <div class="menu-buttons">
-                <button class="btn btn-primary btn-large" data-action="season">
+                <button class="btn btn-primary btn-large" data-action="league">
                     <span class="btn-icon">🏆</span>
-                    <span class="btn-text">シーズンモード</span>
+                    <span class="btn-text">シーズン戦</span>
+                </button>
+                <button class="btn btn-primary" data-action="season">
+                    <span class="btn-icon">⚾</span>
+                    <span class="btn-text">オープン戦（1試合）</span>
                 </button>
                 <button class="btn btn-primary" data-action="practice">
                     <span class="btn-icon">🎯</span>
@@ -44,7 +48,7 @@
     <div id="screen-team-select" class="screen">
         <div class="screen-header">
             <button class="btn btn-back" data-action="back">← 戻る</button>
-            <h2>チームを選択</h2>
+            <h2 id="team-select-title">チームを選択</h2>
         </div>
         <div class="team-grid" id="team-grid"></div>
         <button class="btn btn-primary btn-confirm" id="btn-confirm-team" disabled>
@@ -189,8 +193,23 @@
             <div class="result-buttons">
                 <button class="btn btn-primary" data-action="title">タイトルへ</button>
                 <button class="btn btn-secondary" data-action="retry">もう一度</button>
+                <button class="btn btn-secondary hidden" data-action="league-show">順位表へ</button>
             </div>
         </div>
+    </div>
+
+    <!-- シーズン戦（順位表・成績） -->
+    <div id="screen-league" class="screen">
+        <div class="screen-header">
+            <button class="btn btn-back" data-action="back">← 戻る</button>
+            <h2>シーズン戦</h2>
+        </div>
+        <div id="league-body"></div>
+        <div class="league-buttons">
+            <button class="btn btn-primary" id="btn-league-next" data-action="league-next">次の試合へ</button>
+            <button class="btn btn-secondary" data-action="league-new">新しいシーズン</button>
+        </div>
+        <p class="ranking-note">記録はこの端末に保存されます</p>
     </div>
 
     <!-- 設定画面 -->
@@ -286,6 +305,7 @@
     <script src="js/audio.js"></script>
     <script src="js/commentary.js"></script>
     <script src="js/engine.js"></script>
+    <script src="js/league.js"></script>
     <script src="js/game.js"></script>
     <script src="js/main.js"></script>
 </body>

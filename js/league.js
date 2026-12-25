@@ -1,0 +1,258 @@
+// ===== シーズン戦（リーグ戦） =====
+// あなたのチームと5チームの6チームで戦う。あなたは各チームと2試合ずつ、全10試合
+// ほかのチームどうしの試合は、あなたの試合のあとに結果だけを決める
+// 順位表と選手の通算成績はこの端末（localStorage）に保存する
+const League = {
+    STORAGE_KEY: 'baseball-league-v1',
+    TEAM_COUNT: 6,
+    ROUNDS: 2, // 各チームと何試合ずつするか
+
+    data: null,
+
+    load() {
+        try {
+            const raw = localStorage.getItem(this.STORAGE_KEY);
+            this.data = raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            this.data = null;
+        }
+        // チームが見つからない古いデータは捨てる
+        if (this.data && !(this.data.teams || []).every(id => TEAMS.some(t => t.id === id))) this.data = null;
+        return this.data;
+    },
+
+    save() {
+        try {
+            if (this.data) localStorage.setItem(this.STORAGE_KEY, JSON.stringify(this.data));
+            else localStorage.removeItem(this.STORAGE_KEY);
+        } catch (e) { /* 保存できなくても遊べるようにする */ }
+    },
+
+    team(id) {
+        return TEAMS.find(t => t.id === id);
+    },
+
+    // 新しいシーズンを始める（相手の5チームはランダム）
+    start(playerTeam) {
+        const others = TEAMS.filter(t => t.id !== playerTeam.id).map(t => t.id);
+        for (let i = others.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [others[i], others[j]] = [others[j], others[i]];
+        }
+        const rivals = others.slice(0, this.TEAM_COUNT - 1);
+        // 日程：相手を順番に回る。2巡目は順番を変える
+        const schedule = [];
+        for (let r = 0; r < this.ROUNDS; r++) {
+            const order = r % 2 === 0 ? rivals.slice() : rivals.slice().reverse();
+            schedule.push(...order);
+        }
+        const teams = [playerTeam.id, ...rivals];
+        const records = {};
+        teams.forEach(id => { records[id] = { w: 0, l: 0, d: 0, rf: 0, ra: 0 }; });
+        this.data = { teamId: playerTeam.id, teams, schedule, played: 0, records, batting: {}, log: [] };
+        this.save();
+        return this.data;
+    },
+
+    get active() {
+        return !!this.data;
+    },
+
+    get finished() {
+        return !!this.data && this.data.played >= this.data.schedule.length;
+    },
+
+    // 次の試合の相手
+    nextOpponent() {
+        if (!this.data || this.finished) return null;
+        return this.team(this.data.schedule[this.data.played]);
+    },
+
+    // 試合の結果をつける
+    addResult(home, away, homeRuns, awayRuns) {
+        const h = this.data.records[home], a = this.data.records[away];
+        h.rf += homeRuns; h.ra += awayRuns;
+        a.rf += awayRuns; a.ra += homeRuns;
+        if (homeRuns > awayRuns) { h.w++; a.l++; } else if (homeRuns < awayRuns) { h.l++; a.w++; } else { h.d++; a.d++; }
+    },
+
+    // ほかのチームどうしの試合の点（打撃力と相手の投手力でだいたい決める）
+    simRuns(bat, pit) {
+        const b = bat.stats.batting, p = pit.stats.pitching;
+        const base = 3.5 + ((b.contact + b.power) / 2 - (p.velocity + p.movement + p.control) / 3) * 0.08;
+        let runs = 0;
+        // 9回の攻撃で、1回ごとに点が入るかを決める
+        for (let i = 0; i < 9; i++) {
+            if (Math.random() < base / 9 * 0.75) runs += Math.random() < 0.25 ? 2 : 1;
+            if (Math.random() < 0.03) runs += 2; // ときどき大量点
+        }
+        return runs;
+    },
+
+    // 選手の通算成績に、この試合の成績を足す
+    addBatting(team, lineup) {
+        lineup.forEach(b => {
+            const key = `${team.id}:${b.slot}`;
+            const s = this.data.batting[key] || (this.data.batting[key] = { team: team.id, name: b.name, slot: b.slot, g: 0, ab: 0, h: 0, hr: 0, rbi: 0 });
+            s.name = b.name;
+            if (b.pa > 0) s.g++;
+            s.ab += b.ab; s.h += b.h; s.hr += b.hr; s.rbi += b.rbi;
+        });
+    },
+
+    // あなたの試合が終わったとき（Game.endGame から呼ぶ）。ほかの試合も進めて保存する
+    // 戻り値: { won, lost, draw, otherGames: [{home, away, hr, ar}], rank, finished }
+    recordGame(game) {
+        if (!this.data) return null;
+        const me = this.data.teamId;
+        const opp = game.cpuTeam.id;
+        const hs = game.score.home, as = game.score.away;
+        this.addResult(me, opp, hs, as);
+        this.addBatting(game.playerTeam, game.lineup.home);
+        this.addBatting(game.cpuTeam, game.lineup.away);
+        // 残りの4チームで2試合
+        const rest = this.data.teams.filter(id => id !== me && id !== opp);
+        const shift = this.data.played % rest.length;
+        const rot = rest.slice(shift).concat(rest.slice(0, shift));
+        const otherGames = [];
+        for (let i = 0; i + 1 < rot.length; i += 2) {
+            const home = rot[i], away = rot[i + 1];
+            let hr = this.simRuns(this.team(home), this.team(away));
+            let ar = this.simRuns(this.team(away), this.team(home));
+            // 同点は延長でたいてい決着する（引き分けは2割ほど）
+            if (hr === ar && Math.random() < 0.8) { if (Math.random() < 0.5) hr++; else ar++; }
+            this.addResult(home, away, hr, ar);
+            otherGames.push({ home, away, hr, ar });
+        }
+        this.data.log.push({ opp, hs, as });
+        this.data.played++;
+        this.save();
+        return { won: hs > as, lost: hs < as, draw: hs === as, otherGames, rank: this.rankOf(me), finished: this.finished };
+    },
+
+    winPct(r) {
+        return r.w + r.l > 0 ? r.w / (r.w + r.l) : 0;
+    },
+
+    // 順位表（勝率、同じなら勝ち数、得失点差の順）
+    standings() {
+        if (!this.data) return [];
+        const rows = this.data.teams.map(id => ({ id, team: this.team(id), ...this.data.records[id] }));
+        rows.sort((a, b) => this.winPct(b) - this.winPct(a) || b.w - a.w || (b.rf - b.ra) - (a.rf - a.ra));
+        const top = rows[0];
+        rows.forEach((r, i) => {
+            r.rank = i + 1;
+            r.gb = ((top.w - r.w) + (r.l - top.l)) / 2;
+        });
+        return rows;
+    },
+
+    rankOf(id) {
+        const row = this.standings().find(r => r.id === id);
+        return row ? row.rank : 0;
+    },
+
+    // あなたのチームの選手の通算成績（打順の順）
+    teamBatting() {
+        if (!this.data) return [];
+        const me = this.data.teamId;
+        return Object.values(this.data.batting).filter(s => s.team === me).sort((a, b) => a.slot - b.slot);
+    },
+
+    // 打撃タイトル（首位打者・本塁打王・打点王）。打率は打数が試合数×2以上の選手から
+    leaders() {
+        if (!this.data) return null;
+        const all = Object.values(this.data.batting);
+        // そのチームの、記録が残っている試合数（相手チームはあなたとの試合だけ）
+        const games = (id) => (id === this.data.teamId ? this.data.played : this.data.log.filter(l => l.opp === id).length);
+        const pick = (list, key) => list.reduce((a, b) => (key(b) > key(a) ? b : a), list[0]);
+        const qualified = all.filter(s => games(s.team) > 0 && s.ab >= games(s.team) * 2);
+        const avg = (s) => (s.ab ? s.h / s.ab : 0);
+        return {
+            avg: qualified.length ? pick(qualified, avg) : null,
+            hr: all.length ? pick(all, s => s.hr) : null,
+            rbi: all.length ? pick(all, s => s.rbi) : null
+        };
+    },
+
+    // いまの打者の通算打率（試合中の表示に使う）
+    seasonAverage(teamId, slot) {
+        if (!this.data) return null;
+        const s = this.data.batting[`${teamId}:${slot}`];
+        return s && s.ab > 0 ? s.h / s.ab : null;
+    },
+
+    formatAvg(v) {
+        return v === null || v === undefined ? '---' : v.toFixed(3).replace(/^0/, '');
+    },
+
+    reset() {
+        this.data = null;
+        this.save();
+    },
+
+    // ===== 画面 =====
+    escape(text) {
+        return String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    },
+
+    // 順位表のHTML
+    standingsHtml() {
+        const me = this.data.teamId;
+        const rows = this.standings().map(r => `
+            <tr class="${r.id === me ? 'lg-me' : ''}">
+                <td>${r.rank}</td>
+                <td class="lg-team"><span class="lg-logo" style="background:${r.team.color}">${r.team.logo}</span>${this.escape(r.team.nickname)}</td>
+                <td>${r.w + r.l + r.d}</td><td>${r.w}</td><td>${r.l}</td><td>${r.d}</td>
+                <td>${this.formatAvg(r.w + r.l ? this.winPct(r) : null)}</td>
+                <td>${r.rank === 1 ? '-' : r.gb.toFixed(1).replace(/\.0$/, '')}</td>
+            </tr>`).join('');
+        return `<table class="ranking-table lg-table">
+            <tr><th>順位</th><th>チーム</th><th>試合</th><th>勝</th><th>負</th><th>分</th><th>勝率</th><th>差</th></tr>${rows}</table>`;
+    },
+
+    // あなたのチームの選手の通算成績のHTML
+    battingHtml() {
+        const list = this.teamBatting();
+        if (!list.length) return '';
+        const rows = list.map(s => `
+            <tr><td>${s.slot}</td><td class="lg-name">${this.escape(s.name)}</td>
+            <td>${this.formatAvg(s.ab ? s.h / s.ab : null)}</td><td>${s.ab}</td><td>${s.h}</td><td>${s.hr}</td><td>${s.rbi}</td></tr>`).join('');
+        return `<div class="ranking-heading">チームの打撃成績（通算）</div>
+            <table class="ranking-table lg-table">
+            <tr><th>打順</th><th>選手</th><th>打率</th><th>打数</th><th>安打</th><th>本塁打</th><th>打点</th></tr>${rows}</table>`;
+    },
+
+    // 打撃タイトル争いのHTML
+    leadersHtml() {
+        const ld = this.leaders();
+        if (!ld || !this.data.played) return '';
+        const who = (s) => `${this.escape(s.name)}（${this.escape(this.team(s.team).nickname)}）`;
+        const rows = [
+            ld.avg ? `<div class="lg-leader"><span>首位打者</span><b>${who(ld.avg)}</b><span>${this.formatAvg(ld.avg.h / ld.avg.ab)}</span></div>` : '',
+            ld.hr && ld.hr.hr ? `<div class="lg-leader"><span>本塁打王</span><b>${who(ld.hr)}</b><span>${ld.hr.hr}本</span></div>` : '',
+            ld.rbi && ld.rbi.rbi ? `<div class="lg-leader"><span>打点王</span><b>${who(ld.rbi)}</b><span>${ld.rbi.rbi}打点</span></div>` : ''
+        ].join('');
+        return rows ? `<div class="ranking-heading">${this.finished ? '打撃タイトル' : 'タイトル争い'}</div><div class="lg-leaders">${rows}</div>` : '';
+    },
+
+    // シーズン戦の画面を描く
+    render() {
+        const body = document.getElementById('league-body');
+        const next = document.getElementById('btn-league-next');
+        if (!body || !this.data) return;
+        const me = this.team(this.data.teamId);
+        const total = this.data.schedule.length;
+        let head;
+        if (this.finished) {
+            const rank = this.rankOf(this.data.teamId);
+            head = `<div class="lg-head lg-final">${rank === 1 ? '🏆 優勝！おめでとうございます！' : `シーズン終了　${rank}位`}</div>`;
+        } else {
+            const opp = this.nextOpponent();
+            head = `<div class="lg-head">第${this.data.played + 1}戦（全${total}試合）<br>
+                <span class="lg-vs">${this.escape(opp.nickname)} ${opp.logo} vs ${me.logo} ${this.escape(me.nickname)}</span></div>`;
+        }
+        body.innerHTML = head + this.standingsHtml() + this.leadersHtml() + this.battingHtml();
+        if (next) next.classList.toggle('hidden', this.finished);
+    }
+};

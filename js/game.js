@@ -2500,8 +2500,16 @@ const Game = {
             resultScore.textContent = `${this.cpuTeam.nickname} ${this.score.away} - ${this.score.home} ${this.playerTeam.nickname}`;
         }
 
+        // シーズン戦なら結果を記録して、ほかの試合も進める
+        const league = this.leagueMode && this.mode === 'season' && League.active ? League.recordGame(this) : null;
+        const retryBtn = document.querySelector('#screen-result [data-action="retry"]');
+        const leagueBtn = document.querySelector('#screen-result [data-action="league-show"]');
+        if (retryBtn) retryBtn.classList.toggle('hidden', !!league);
+        if (leagueBtn) leagueBtn.classList.toggle('hidden', !league);
+
         if (resultStats) {
             resultStats.innerHTML = `
+                ${league ? this.leagueResultHtml(league) : ''}
                 <div class="stat-row">
                     <span>${this.playerTeam.nickname} 安打: ${this.hits.home}</span>
                     <span>${this.cpuTeam.nickname} 安打: ${this.hits.away}</span>
@@ -2509,6 +2517,23 @@ const Game = {
                 ${this.lineupResultHtml(won)}
             `;
         }
+    },
+
+    // シーズン戦の試合結果に出す、通算成績・順位・ほかの試合の結果
+    leagueResultHtml(res) {
+        const r = League.data.records[League.data.teamId];
+        const others = res.otherGames.map(g => {
+            const h = League.team(g.home), a = League.team(g.away);
+            return `<div class="lg-other">${this.escapeHtml(a.nickname)} ${g.ar} - ${g.hr} ${this.escapeHtml(h.nickname)}</div>`;
+        }).join('');
+        const head = res.finished
+            ? (res.rank === 1 ? '🏆 シーズン優勝！' : `シーズン終了　${res.rank}位`)
+            : `現在${res.rank}位`;
+        return `<div class="lg-result">
+            <div class="lg-result-head">${head}</div>
+            <div>シーズン ${r.w}勝${r.l}敗${r.d ? r.d + '分' : ''}（${League.data.played}/${League.data.schedule.length}試合）</div>
+            ${others ? `<div class="lg-others">ほかの試合 ${others}</div>` : ''}
+        </div>`;
     },
 
     // 試合結果の画面に出す、あなたのチームの打撃成績（勝ったときはヒーローも）
@@ -3271,8 +3296,10 @@ const Game = {
             const b = this.mode === 'season' ? this.currentBatter : null;
             bd.parentElement.classList.toggle('hidden', !b || this.state === 'over');
             if (b) {
+                // シーズン戦では通算打率も出す
+                const avg = this.leagueMode && League.active ? League.seasonAverage(this.isTop ? this.cpuTeam.id : this.playerTeam.id, b.slot) : null;
                 bd.textContent = ph ? `${b.slot}番 代打 ${ph.name}`
-                    : `${b.slot}番 ${b.pos} ${b.name}` + (b.pa ? `　${b.ab}打数${b.h}安打` : '');
+                    : `${b.slot}番 ${b.pos} ${b.name}` + (avg !== null ? ` ${League.formatAvg(avg)}` : '') + (b.pa ? `　${b.ab}打数${b.h}安打` : '');
             }
         }
         const pc = document.getElementById('pitchcount-display');
