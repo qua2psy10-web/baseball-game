@@ -283,7 +283,8 @@ const LINEUP_SLOTS = [
 ];
 
 // avoid: 使わない名前（相手チームと名前が重ならないように）
-function buildLineup(team, avoid = []) {
+// order: 打順（選手の id を1番から順に並べたもの）。なければ決まった順
+function buildLineup(team, avoid = [], order = null) {
     const idx = Math.max(0, TEAMS.indexOf(team));
     const base = team.stats.batting;
     const clamp = (v) => Math.max(40, Math.min(99, v));
@@ -292,8 +293,9 @@ function buildLineup(team, avoid = []) {
         const n = LINEUP_NAMES[(idx * 9 + k) % LINEUP_NAMES.length];
         if (!avoid.includes(n)) names.push(n);
     }
-    return LINEUP_SLOTS.map((t, i) => ({
-        slot: i + 1,
+    const players = LINEUP_SLOTS.map((t, i) => ({
+        id: i + 1,   // 選手の番号（打順を組み替えても変わらない）
+        slot: i + 1, // 打順
         name: names[i],
         pos: t.pos,
         posName: t.posName,
@@ -308,4 +310,12 @@ function buildLineup(team, avoid = []) {
         // この試合の成績
         pa: 0, ab: 0, h: 0, hr: 0, rbi: 0
     }));
+    if (!isValidOrder(order)) return players;
+    return order.map((id, i) => ({ ...players[id - 1], slot: i + 1 }));
+}
+
+// 打順が 1〜9 の選手をちょうど1人ずつ並べたものか
+function isValidOrder(order) {
+    return Array.isArray(order) && order.length === LINEUP_SLOTS.length
+        && LINEUP_SLOTS.every((_, i) => order.includes(i + 1));
 }

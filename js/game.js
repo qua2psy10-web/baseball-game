@@ -373,7 +373,8 @@ const Game = {
         this.defIn = { home: [], away: [] };
         this.closeDefPanel();
         // 打順（スタメンの9人。あなたのチームと相手チームで名前が重ならないようにする）
-        this.lineup = { home: buildLineup(playerTeam) };
+        // シーズン戦では、あなたが組んだ打順を使う
+        this.lineup = { home: buildLineup(playerTeam, [], this.leagueMode && League.active ? League.data.order : null) };
         this.lineup.away = buildLineup(cpuTeam, this.lineup.home.map(p => p.name));
         this.order = { home: 0, away: 0 }; // いま打席に立つ打順（0〜8）
         // 相手チームの投手陣
@@ -3297,7 +3298,7 @@ const Game = {
             bd.parentElement.classList.toggle('hidden', !b || this.state === 'over');
             if (b) {
                 // シーズン戦では通算打率も出す
-                const avg = this.leagueMode && League.active ? League.seasonAverage(this.isTop ? this.cpuTeam.id : this.playerTeam.id, b.slot) : null;
+                const avg = this.leagueMode && League.active ? League.seasonAverage(this.isTop ? this.cpuTeam.id : this.playerTeam.id, b.id) : null;
                 bd.textContent = ph ? `${b.slot}番 代打 ${ph.name}`
                     : `${b.slot}番 ${b.pos} ${b.name}` + (avg !== null ? ` ${League.formatAvg(avg)}` : '') + (b.pa ? `　${b.ab}打数${b.h}安打` : '');
             }

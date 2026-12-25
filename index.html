@@ -207,9 +207,25 @@
         <div id="league-body"></div>
         <div class="league-buttons">
             <button class="btn btn-primary" id="btn-league-next" data-action="league-next">次の試合へ</button>
+            <button class="btn btn-secondary" data-action="lineup-edit">打順を組む</button>
+        </div>
+        <div class="league-buttons">
             <button class="btn btn-secondary" data-action="league-new">新しいシーズン</button>
         </div>
         <p class="ranking-note">記録はこの端末に保存されます</p>
+    </div>
+
+    <!-- 打順の組み替え（シーズン戦） -->
+    <div id="screen-lineup" class="screen">
+        <div class="screen-header">
+            <button class="btn btn-back" data-action="lineup-cancel">← 戻る</button>
+            <h2>打順を組む</h2>
+        </div>
+        <div id="lineup-body"></div>
+        <div class="league-buttons">
+            <button class="btn btn-primary" data-action="lineup-save">この打順で決定</button>
+            <button class="btn btn-secondary" data-action="lineup-reset">元の打順に戻す</button>
+        </div>
     </div>
 
     <!-- 設定画面 -->

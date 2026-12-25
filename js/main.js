@@ -67,6 +67,21 @@ const ScreenManager = {
                 Game.startGame(this.selectedTeam, opp, 'season');
                 break;
             }
+            case 'lineup-edit':
+                if (!League.active) break;
+                League.openLineup();
+                this.showScreen('screen-lineup');
+                break;
+            case 'lineup-reset':
+                League.resetLineup();
+                break;
+            case 'lineup-save':
+                League.saveLineup();
+                this.showLeague();
+                break;
+            case 'lineup-cancel':
+                this.showLeague();
+                break;
             case 'league-new':
                 if (League.active && !League.finished && !window.confirm('いまのシーズンの記録は消えます。新しいシーズンを始めますか？')) break;
                 League.reset();
