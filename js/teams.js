@@ -271,15 +271,15 @@ const LINEUP_NAMES = ['佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺'
     '金子', '藤原', '中山', '松田', '原田', '竹内', '上田', '武田', '今井', '内田', '菊地', '工藤'];
 
 const LINEUP_SLOTS = [
-    { pos: '中', posName: 'センター', type: '俊足', desc: '足が速く、出塁すると相手がいやがる', d: { contact: 6, power: -14, eye: 6 } },
-    { pos: '二', posName: 'セカンド', type: '巧打者', desc: 'バットコントロールがうまいつなぎ役', d: { contact: 8, power: -10, eye: 4 } },
-    { pos: '右', posName: 'ライト', type: '好打者', desc: 'ミートも長打力もある', d: { contact: 8, power: 6, eye: 4 } },
-    { pos: '一', posName: 'ファースト', type: '主砲', desc: 'チームの主砲。一発がある', d: { contact: 2, power: 12, eye: 0 } },
-    { pos: '指', posName: 'DH', type: '勝負強い', desc: '得点圏に走者がいると、ミートも長打力も上がる', d: { contact: 0, power: 8, eye: -2 }, clutch: 10 },
-    { pos: '三', posName: 'サード', type: '長距離砲', desc: '当たれば一発。空振りも多い', d: { contact: -8, power: 9, eye: -6 } },
-    { pos: '左', posName: 'レフト', type: '意外性', desc: '下位打線の伏兵', d: { contact: -2, power: 0, eye: -2 } },
-    { pos: '捕', posName: 'キャッチャー', type: '粘り強い', desc: '選球眼がよく、簡単には打ち取られない', d: { contact: -6, power: -8, eye: 4 } },
-    { pos: '遊', posName: 'ショート', type: '守備の要', desc: '守備の要。足も速い', d: { contact: -6, power: -12, eye: -2 } }
+    { pos: '中', posName: 'センター', type: '俊足', desc: '足が速く、出塁すると相手がいやがる', d: { contact: 6, power: -14, eye: 6, speed: 15 } },
+    { pos: '二', posName: 'セカンド', type: '巧打者', desc: 'バットコントロールがうまいつなぎ役', d: { contact: 8, power: -10, eye: 4, speed: 3 } },
+    { pos: '右', posName: 'ライト', type: '好打者', desc: 'ミートも長打力もある', d: { contact: 8, power: 6, eye: 4, speed: -5 } },
+    { pos: '一', posName: 'ファースト', type: '主砲', desc: 'チームの主砲。一発がある', d: { contact: 2, power: 12, eye: 0, speed: -15 } },
+    { pos: '指', posName: 'DH', type: '勝負強い', desc: '得点圏に走者がいると、ミートも長打力も上がる', d: { contact: 0, power: 8, eye: -2, speed: -15 }, clutch: 10 },
+    { pos: '三', posName: 'サード', type: '長距離砲', desc: '当たれば一発。空振りも多い', d: { contact: -8, power: 9, eye: -6, speed: -10 } },
+    { pos: '左', posName: 'レフト', type: '意外性', desc: '下位打線の伏兵', d: { contact: -2, power: 0, eye: -2, speed: -5 } },
+    { pos: '捕', posName: 'キャッチャー', type: '粘り強い', desc: '選球眼がよく、簡単には打ち取られない', d: { contact: -6, power: -8, eye: 4, speed: -20 } },
+    { pos: '遊', posName: 'ショート', type: '守備の要', desc: '守備の要。足も速い', d: { contact: -6, power: -12, eye: -2, speed: 10 } }
 ];
 
 // avoid: 使わない名前（相手チームと名前が重ならないように）
@@ -303,6 +303,8 @@ function buildLineup(team, avoid = []) {
         power: clamp(base.power + t.d.power),
         eye: clamp(base.eye + t.d.eye),
         clutch: t.clutch || 0,
+        // 足の速さ（チームの守備範囲をもとにする）。80以上は俊足
+        speed: clamp(team.stats.fielding.range + t.d.speed),
         // この試合の成績
         pa: 0, ab: 0, h: 0, hr: 0, rbi: 0
     }));

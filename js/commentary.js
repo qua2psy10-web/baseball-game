@@ -232,13 +232,18 @@ const Commentary = {
 
     // 盗塁の実況（盗塁はあなたのチームだけ）
     // opts: { success, to: second/third/home, walkOff, threeOuts }
-    steal({ success = true, to = 'second', walkOff = false, threeOuts = false, gameOver = false, scoring = false } = {}) {
+    // name: 走ったランナーの名前、fast: 俊足か
+    steal({ success = true, to = 'second', walkOff = false, threeOuts = false, gameOver = false, scoring = false, name = '', fast = false } = {}) {
+        // 「一塁ランナー佐藤、走った！」
+        const who = name ? `${{ second: '一塁', third: '二塁', home: '三塁' }[to] || ''}ランナー${name}、` : '';
         if (success) {
             const lines = {
                 second: this.pickOne([['走った！', 'セーフ！盗塁成功！'], ['いいスタート！', '二塁へ滑り込んで、セーフ！']]),
                 third: [this.pickOne(['三塁へ走った！', '思い切って三塁へ！']), 'セーフ！三盗成功！'],
                 home: ['ホームへ突っ込んだ！', 'セーフ！ホームスチール成功！']
             }[to] || ['セーフ！盗塁成功！'];
+            lines[0] = who + lines[0];
+            if (fast && !walkOff) lines.push(this.pickOne(['自慢の俊足を生かしました！', 'さすがの俊足です！']));
             if (walkOff) lines.push('サヨナラのホームスチール！', '試合が決まりました！');
             else if (to === 'home') lines.push('1点が入りました！');
             this.say(lines);
@@ -250,6 +255,8 @@ const Commentary = {
             third: ['三塁を狙った！', 'しかし送球が早い！タッチアウト！三盗失敗です。'],
             home: ['ホームへ突っ込んだ！', 'しかしボールが先に返ってきた！本塁タッチアウト！']
         }[to] || ['走りましたが、タッチアウト。', '盗塁失敗です。'];
+        lines[0] = who + lines[0];
+        if (fast) lines.push(`俊足の${name || 'ランナー'}でも刺されました。`);
         if (gameOver) lines.push('これでスリーアウト、試合終了です。', 'まさか盗塁死で試合が終わってしまいました。');
         else if (threeOuts) lines.push(scoring ? '得点圏のランナーを失って、スリーアウト、チェンジです。' : 'スリーアウト、チェンジです。');
         else if (scoring) lines.push('得点圏のランナーがいなくなりました。');
@@ -260,17 +267,19 @@ const Commentary = {
     // 相手チームの盗塁（あなたのチームの守り）
     // opts: { success（盗塁された）, to（'second' / 'third'）, threeOuts }
     // opts: { success, to, threeOuts, gameOver（このアウトで試合終了）, outs（アウト後）, close（最終回以降で2点差以内）, strongArm, pitcher, quick }
-    cpuSteal({ success = false, to = 'second', threeOuts = false, gameOver = false, outs = 1, close = false, strongArm = false, pitcher = '', quick = false } = {}) {
+    cpuSteal({ success = false, to = 'second', threeOuts = false, gameOver = false, outs = 1, close = false, strongArm = false, pitcher = '', quick = false, name = '', fast = false } = {}) {
+        const start = to === 'third' ? `二塁ランナー${name}、三塁へ走った！` : `一塁ランナー${name}、走った！`;
         if (success) {
-            this.say([to === 'third' ? '三塁へ走った！' : '一塁ランナー、走った！',
+            this.say([start,
                 to === 'third' ? 'セーフ。三盗を許しました。' : 'セーフ。盗塁を許しました。',
+                ...(fast ? ['俊足を生かされました。'] : []),
                 'ピンチが広がります。'], { excited: false });
             return;
         }
         // 盗塁阻止：三盗か二盗か、強肩か、投手のクイック、アウトカウント、終盤の接戦、試合終了で言い方を変える
-        const lines = [to === 'third' ? '二塁ランナー、三塁へ走った！' : '一塁ランナー、走った！'];
+        const lines = [start];
         lines.push(to === 'third' ? 'キャッチャー、三塁へ矢のような送球！' : 'キャッチャー、素早く二塁へ送球！');
-        lines.push('タッチアウト！盗塁阻止！');
+        lines.push(fast ? 'タッチアウト！俊足のランナーを刺しました！' : 'タッチアウト！盗塁阻止！');
         if (strongArm) lines.push(this.pickOne(['チーム自慢の強肩です！', '見事な強肩です！']));
         else if (quick && pitcher) lines.push(`ピッチャー${pitcher}の素早いクイックも光りました！`);
         else lines.push(this.pickOne(['ドンピシャの送球です！', '完璧なタイミングでした！']));
@@ -348,6 +357,26 @@ const Commentary = {
         }
         if (scoring && (type === '勝負強い' || slot === 4)) lines.push(ours ? 'チャンスに強いバッターです！' : 'チャンスに強いバッター、ここは要注意です。');
         this.say(lines, { excited: false, queue: true });
+    },
+
+    // 俊足の打者の内野安打
+    // opts: { ours, name, runs（押し出しの点）, h（今日何本目のヒットか）, bases（内野安打のあとの塁） }
+    infieldHit({ ours = true, name = '', runs = 0, h = 1, bases = [] } = {}) {
+        if (ours) {
+            const lines = [this.pickOne(['ボテボテのゴロ！', '三遊間へのゴロ！', '高く弾んだ！']),
+                this.pickOne([`${name}、一塁へ全力疾走！`, `${name}、速い速い！`]),
+                'セーフ！内野安打！'];
+            lines.push(this.pickOne(['俊足を生かしました！', '足で稼いだヒットです！']));
+            if (runs > 0) lines.push('押し出しで1点が入ります！');
+            else if (bases.length === 3) lines.push('これで満塁です！');
+            if (h >= 2) lines.push(`今日${h}本目のヒットです！`);
+            this.say(lines);
+            return;
+        }
+        const lines = [this.pickOne(['ボテボテのゴロ。', '内野へのゴロ。']), `${name}の足が速い。`, '一塁セーフ、内野安打です。'];
+        if (runs > 0) lines.push('押し出しで1点を失いました。');
+        else lines.push('俊足のランナーを出してしまいました。盗塁にも気をつけたいところです。');
+        this.say(lines, { excited: false });
     },
 
     // 代打の実況（あなたのチームの攻撃）

@@ -433,8 +433,8 @@ const Game = {
         // タイブレーク：延長の回は無死一・二塁から
         const tiebreak = this.isTiebreak;
         if (tiebreak) {
-            this.runners.first = { name: 'Runner', tiebreak: true };
-            this.runners.second = { name: 'Runner', tiebreak: true };
+            this.runners.first = { name: '', speed: 60, tiebreak: true };
+            this.runners.second = { name: '', speed: 60, tiebreak: true };
             if (this.settings.commentary) {
                 Commentary.tiebreak({ inning: this.inning, top: this.isTop, team: this.battingTeam.name, mine: !this.isTop });
             }
@@ -831,6 +831,7 @@ const Game = {
                 return;
             case 'groundout':
                 if (this.tryError(0.05, 'ground', result.direction)) return;
+                if (this.tryInfieldHit()) return;
                 if (this.tryRundown(0.25)) return;
                 if (this.tryDoublePlay(0.45, result.direction)) return;
                 if (this.tryAdvanceOnOut(result.direction)) return;
@@ -927,7 +928,7 @@ const Game = {
 
         // 打者走者
         if (bases >= 4) runs++;
-        else next[order[bases - 1]] = { name: 'Batter' };
+        else next[order[bases - 1]] = this.newRunner();
 
         this.runners = next;
         this.addRuns(side, runs);
@@ -946,8 +947,10 @@ const Game = {
         const runs = this.advanceRunners(side, type === 'single' ? 1 : 2);
         const alreadyWon = side === 'home' && this.inning >= this.settings.innings && this.score.home > this.score.away;
         let extra = null;
-        if (this.mode === 'season' && hadRunner && this.runners.third && !alreadyWon && Math.random() < 0.4) {
-            extra = Math.random() < 0.3 ? 'out' : 'safe';
+        // 俊足のランナーはホームを狙いやすく、刺されにくい
+        const fast = this.runnerSpeed(this.runners.third) >= 80;
+        if (this.mode === 'season' && hadRunner && this.runners.third && !alreadyWon && Math.random() < (fast ? 0.6 : 0.4)) {
+            extra = Math.random() < (fast ? 0.15 : 0.3) ? 'out' : 'safe';
         }
         this.announceHit(type, runs, direction); // ヒットの実況はホーム突入の結果を足す前に
         if (extra) {
@@ -993,7 +996,7 @@ const Game = {
             }
             this.runners.second = this.runners.first;
         }
-        this.runners.first = { name: 'Batter' };
+        this.runners.first = this.newRunner();
         this.addRuns(side, runs);
         return runs;
     },
@@ -1258,6 +1261,39 @@ const Game = {
         if (this.settings.crowd && this.mode !== 'practice') {
             this.later(() => AudioSystem.applause(90, 3.2, 0.1), 1800);
         }
+        return true;
+    },
+
+    // 塁に出る打者のランナー（名前と足の速さ）。代打は普通の足
+    newRunner() {
+        const b = this.mode === 'season' ? this.currentBatter : null;
+        if (!b) return { name: '', speed: 60 };
+        const ph = this.battingSide === 'home' ? this.pinchHitter : this.cpuPinch;
+        return ph ? { name: ph.name, speed: 60 } : { name: b.name, speed: b.speed };
+    },
+
+    // ランナーの足の速さ（わからなければ普通）
+    runnerSpeed(r) {
+        return r && typeof r.speed === 'number' ? r.speed : 60;
+    },
+
+    // 俊足の打者の内野安打（ゴロのはずが一塁セーフ）。起きたら true
+    // chance は足の速さ80で0、90で0.25 くらい
+    tryInfieldHit(scale = 1) {
+        if (this.mode !== 'season') return false;
+        const ph = this.battingSide === 'home' ? this.pinchHitter : this.cpuPinch;
+        const b = this.currentBatter;
+        if (!b || ph || b.speed < 80) return false;
+        if (Math.random() >= (0.08 + (b.speed - 80) * 0.015) * scale) return false;
+        const side = this.battingSide;
+        const ours = side === 'home';
+        const runs = this.forceAdvance(side);
+        this.hits[side]++;
+        this.crowdReact('hit');
+        if (this.settings.commentary) {
+            Commentary.infieldHit({ ours, name: b.name, runs, h: b.h + 1, bases: ['first', 'second', 'third'].filter(k => this.runners[k]) });
+        }
+        this.endPlateAppearance(ours ? '内野安打！' : `${this.cpuBatterTag}：内野安打`, {});
         return true;
     },
 
@@ -1852,6 +1888,7 @@ const Game = {
         } else {
             // 凡打の半分ほどはゴロとみなしてダブルプレーの判定をする
             if (this.tryError(0.04, Math.random() < 0.6 ? 'ground' : 'fly')) return;
+            if (this.tryInfieldHit(0.6)) return; // 凡打の6割ほどがゴロ
             if (this.tryRundown(0.1)) return;
             if (this.tryDoublePlay(0.25)) return;
             if (this.trySacFly(0.3)) return;
@@ -2255,7 +2292,7 @@ const Game = {
         const ours = side === 'home'; // あなたのチームの走者が挟まれた
         const out = Math.random() < 0.8;
         const r = this.runners;
-        this.runners = { first: { name: 'Batter' }, second: r.first, third: r.second };
+        this.runners = { first: this.newRunner(), second: r.first, third: r.second };
         if (out) {
             this.outs++;
             AudioSystem.out();
@@ -2281,7 +2318,7 @@ const Game = {
         // 25%は一塁走者の激しいスライディングでゲッツー崩し（走者だけアウト、打者は一塁セーフ）
         if (Math.random() < 0.25) {
             const ours = this.battingSide === 'home'; // あなたのチームの走者が崩した
-            this.runners.first = { name: 'Batter' };
+            this.runners.first = this.newRunner();
             this.outs++;
             AudioSystem.out();
             this.crowdReact(ours ? 'hit' : 'out');
@@ -2639,9 +2676,11 @@ const Game = {
             return;
         }
 
-        const speed = this.playerTeam.stats.fielding.range;
-        // 相手が守備固めで強肩の選手を入れていると刺されやすい
-        const successRate = (base === 'third' ? 0.25 : 0.55) + (speed - 70) * 0.01 - this.defBoost('away').arm * 0.01;
+        // ランナーの足の速さ（俊足ほど決まりやすい）。相手が守備固めで強肩の選手を入れていると刺されやすい
+        const runnerObj = this.runners[base];
+        const speed = this.runnerSpeed(runnerObj);
+        const successRate = (base === 'third' ? 0.25 : 0.55) + (speed - 70) * 0.012 - this.defBoost('away').arm * 0.01;
+        const rname = runnerObj && runnerObj.name ? runnerObj.name : '';
 
         if (Math.random() < successRate) {
             const to = nextOf[base];
@@ -2656,7 +2695,7 @@ const Game = {
             }
             if (this.settings.commentary) {
                 const walkOff = to === 'home' && this.inning >= this.settings.innings && this.score.home > this.score.away;
-                Commentary.steal({ success: true, to, walkOff });
+                Commentary.steal({ success: true, to, walkOff, name: rname, fast: speed >= 80 });
             }
             this.updateUI();
             this.checkWalkOff();
@@ -2667,7 +2706,7 @@ const Game = {
             if (this.settings.commentary) {
                 // スリーアウトで試合が終わるか（最終回以降の裏で負けているとき）
                 const gameOver = this.outs >= 3 && this.inning >= this.settings.innings && this.score.home < this.score.away;
-                Commentary.steal({ success: false, to: nextOf[base], threeOuts: this.outs >= 3, gameOver, scoring: base !== 'first' });
+                Commentary.steal({ success: false, to: nextOf[base], threeOuts: this.outs >= 3, gameOver, scoring: base !== 'first', name: rname, fast: speed >= 80 });
             }
             this.updateUI();
             if (this.outs >= 3) {
@@ -2687,7 +2726,7 @@ const Game = {
         AudioSystem.out(); this.crowdReact('out');
         this.outs++; // 三塁ランナー
         if (kind === 'home') {
-            this.runners = { first: { name: 'Batter' }, second: r.first, third: r.second };
+            this.runners = { first: this.newRunner(), second: r.first, third: r.second };
         } else {
             this.runners = { first: r.first, second: r.second, third: null };
         }
@@ -3056,7 +3095,7 @@ const Game = {
         } else if (r.first) {
             // 先の走者を封殺。打者は一塁に残る
             forced = r.second ? 'third' : 'second';
-            this.runners = { first: { name: 'Batter' }, second: r.second ? r.first : null, third: null };
+            this.runners = { first: this.newRunner(), second: r.second ? r.first : null, third: null };
         }
         // 二塁走者だけで失敗したときは小フライで打者がアウト、走者はそのまま
         AudioSystem.out();
@@ -3081,19 +3120,22 @@ const Game = {
         this.cpuStealChecked = true;
         const r = this.runners;
         const base = r.first && !r.second ? 'first' : r.second && !r.third ? 'second' : null;
-        if (!base || Math.random() >= (base === 'first' ? 0.08 : 0.03)) return false;
+        // 俊足のランナーはよく走ってくる
+        const speed = base ? this.runnerSpeed(r[base]) : 60;
+        const fast = speed >= 80;
+        if (!base || Math.random() >= (base === 'first' ? 0.08 : 0.03) * (fast ? 2.5 : 1)) return false;
 
         const to = base === 'first' ? 'second' : 'third';
-        const speed = this.cpuTeam.stats.fielding.range;
+        const rname = r[base] && r[base].name ? r[base].name : '';
         const arm = this.playerTeam.stats.fielding.arm + this.defBoost('home').arm;
-        const rate = (to === 'third' ? 0.5 : 0.65) + (speed - 70) * 0.01 - (arm - 70) * 0.01;
+        const rate = (to === 'third' ? 0.5 : 0.65) + (speed - 70) * 0.012 - (arm - 70) * 0.01;
         const prevState = this.state;
         this.state = 'result';
         if (Math.random() < rate) {
             this.runners[to] = r[base];
             this.runners[base] = null;
-            this.showResult(`${this.cpuTeam.nickname}：盗塁成功`);
-            if (this.settings.commentary) Commentary.cpuSteal({ success: true, to });
+            this.showResult(`${this.cpuTeam.nickname}${rname ? ' ' + rname : ''}：盗塁成功`);
+            if (this.settings.commentary) Commentary.cpuSteal({ success: true, to, name: rname, fast });
             this.updateUI();
             this.later(() => { this.state = prevState; next(); }, 2200);
             return true;
@@ -3109,7 +3151,7 @@ const Game = {
         this.showResult(gameOver ? '盗塁阻止！ 試合終了' : '盗塁阻止！');
         if (this.settings.commentary) {
             Commentary.cpuSteal({
-                success: false, to, threeOuts, gameOver, outs: this.outs,
+                success: false, to, threeOuts, gameOver, outs: this.outs, name: rname, fast,
                 close: last && Math.abs(lead) <= 2, strongArm: arm >= 80,
                 pitcher: this.pitcher ? this.pitcher.name : '', quick: Math.random() < 0.4
             });
@@ -3175,7 +3217,7 @@ const Game = {
 
         if (safe) {
             this.hits.home++;
-            this.runners.first = { name: 'Batter' };
+            this.runners.first = this.newRunner();
             this.announceBunt('safety', runs);
             this.endPlateAppearance('セーフティバント成功！', {});
         } else {
