@@ -1271,3 +1271,55 @@ input[type="text"] {
     font-size: 13px;
     color: #ccc;
 }
+
+/* 打順の組み替え */
+#screen-lineup {
+    background: linear-gradient(180deg, #1a1a2e 0%, #2a2a4e 100%);
+    padding: 20px;
+    overflow-y: auto;
+}
+
+.lu-edit-hint {
+    text-align: center;
+    color: #ccc;
+    font-size: 13px;
+    margin: 10px 0 12px;
+    min-height: 2.6em;
+}
+
+.lu-edit-row {
+    display: grid;
+    grid-template-columns: 1.6em 1.6em 1fr auto;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin-bottom: 6px;
+    padding: 10px 12px;
+    color: white;
+    font-size: 16px;
+    text-align: left;
+    background: rgba(255, 255, 255, 0.08);
+    border: 2px solid transparent;
+    border-radius: 10px;
+}
+
+.lu-edit-row.picked {
+    background: rgba(255, 107, 0, 0.35);
+    border-color: #ff6b00;
+}
+
+.lu-edit-slot {
+    font-weight: bold;
+    font-size: 18px;
+}
+
+.lu-edit-name small,
+.lu-edit-avg small {
+    display: block;
+    font-size: 11px;
+    color: #bbb;
+}
+
+.lu-edit-avg {
+    text-align: right;
+}

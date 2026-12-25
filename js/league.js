@@ -18,7 +18,13 @@ const League = {
         }
         // チームが見つからない古いデータは捨てる
         if (this.data && !(this.data.teams || []).every(id => TEAMS.some(t => t.id === id))) this.data = null;
+        // 打順がない（前の版の）データは、決まった順にする
+        if (this.data && !isValidOrder(this.data.order)) this.data.order = this.defaultOrder();
         return this.data;
+    },
+
+    defaultOrder() {
+        return LINEUP_SLOTS.map((_, i) => i + 1);
     },
 
     save() {
@@ -49,7 +55,7 @@ const League = {
         const teams = [playerTeam.id, ...rivals];
         const records = {};
         teams.forEach(id => { records[id] = { w: 0, l: 0, d: 0, rf: 0, ra: 0 }; });
-        this.data = { teamId: playerTeam.id, teams, schedule, played: 0, records, batting: {}, log: [] };
+        this.data = { teamId: playerTeam.id, teams, schedule, played: 0, records, batting: {}, log: [], order: this.defaultOrder() };
         this.save();
         return this.data;
     },
@@ -92,9 +98,12 @@ const League = {
     // 選手の通算成績に、この試合の成績を足す
     addBatting(team, lineup) {
         lineup.forEach(b => {
-            const key = `${team.id}:${b.slot}`;
-            const s = this.data.batting[key] || (this.data.batting[key] = { team: team.id, name: b.name, slot: b.slot, g: 0, ab: 0, h: 0, hr: 0, rbi: 0 });
+            // 選手の番号（id）で記録する。打順を組み替えても同じ選手の成績になる
+            const key = `${team.id}:${b.id}`;
+            const s = this.data.batting[key] || (this.data.batting[key] = { team: team.id, name: b.name, id: b.id, slot: b.slot, g: 0, ab: 0, h: 0, hr: 0, rbi: 0 });
             s.name = b.name;
+            s.id = b.id;
+            s.slot = b.slot;
             if (b.pa > 0) s.g++;
             s.ab += b.ab; s.h += b.h; s.hr += b.hr; s.rbi += b.rbi;
         });
@@ -156,7 +165,9 @@ const League = {
     teamBatting() {
         if (!this.data) return [];
         const me = this.data.teamId;
-        return Object.values(this.data.batting).filter(s => s.team === me).sort((a, b) => a.slot - b.slot);
+        const order = this.data.order || this.defaultOrder();
+        const pos = (s) => order.indexOf(s.id || s.slot);
+        return Object.values(this.data.batting).filter(s => s.team === me).sort((a, b) => pos(a) - pos(b));
     },
 
     // 打撃タイトル（首位打者・本塁打王・打点王）。打率は打数が試合数×2以上の選手から
@@ -175,10 +186,10 @@ const League = {
         };
     },
 
-    // いまの打者の通算打率（試合中の表示に使う）
-    seasonAverage(teamId, slot) {
+    // いまの打者の通算打率（試合中の表示に使う）。id は選手の番号
+    seasonAverage(teamId, id) {
         if (!this.data) return null;
-        const s = this.data.batting[`${teamId}:${slot}`];
+        const s = this.data.batting[`${teamId}:${id}`];
         return s && s.ab > 0 ? s.h / s.ab : null;
     },
 
@@ -216,7 +227,7 @@ const League = {
         const list = this.teamBatting();
         if (!list.length) return '';
         const rows = list.map(s => `
-            <tr><td>${s.slot}</td><td class="lg-name">${this.escape(s.name)}</td>
+            <tr><td>${(this.data.order || this.defaultOrder()).indexOf(s.id || s.slot) + 1}</td><td class="lg-name">${this.escape(s.name)}</td>
             <td>${this.formatAvg(s.ab ? s.h / s.ab : null)}</td><td>${s.ab}</td><td>${s.h}</td><td>${s.hr}</td><td>${s.rbi}</td></tr>`).join('');
         return `<div class="ranking-heading">チームの打撃成績（通算）</div>
             <table class="ranking-table lg-table">
@@ -234,6 +245,68 @@ const League = {
             ld.rbi && ld.rbi.rbi ? `<div class="lg-leader"><span>打点王</span><b>${who(ld.rbi)}</b><span>${ld.rbi.rbi}打点</span></div>` : ''
         ].join('');
         return rows ? `<div class="ranking-heading">${this.finished ? '打撃タイトル' : 'タイトル争い'}</div><div class="lg-leaders">${rows}</div>` : '';
+    },
+
+    // ===== 打順の組み替え =====
+    // 選手を2人続けてタップすると入れ替わる。決定するまで保存しない
+    editOrder: null,
+    editPick: null,
+
+    openLineup() {
+        this.editOrder = (this.data.order || this.defaultOrder()).slice();
+        this.editPick = null;
+        this.renderLineup();
+    },
+
+    tapLineup(index) {
+        if (this.editPick === null) {
+            this.editPick = index;
+        } else {
+            if (this.editPick !== index) {
+                const o = this.editOrder;
+                [o[this.editPick], o[index]] = [o[index], o[this.editPick]];
+            }
+            this.editPick = null;
+        }
+        this.renderLineup();
+    },
+
+    resetLineup() {
+        this.editOrder = this.defaultOrder();
+        this.editPick = null;
+        this.renderLineup();
+    },
+
+    saveLineup() {
+        if (isValidOrder(this.editOrder)) {
+            this.data.order = this.editOrder.slice();
+            this.save();
+        }
+        this.editPick = null;
+    },
+
+    renderLineup() {
+        const body = document.getElementById('lineup-body');
+        if (!body || !this.data) return;
+        const players = buildLineup(this.team(this.data.teamId));
+        const hint = this.editPick === null ? '入れ替えたい選手を2人、続けてタップしてください'
+            : `${this.editPick + 1}番 ${this.escape(players[this.editOrder[this.editPick] - 1].name)} と入れ替える選手をタップしてください`;
+        const rows = this.editOrder.map((id, i) => {
+            const p = players[id - 1];
+            const s = this.data.batting[`${this.data.teamId}:${id}`];
+            const avg = s && s.ab ? this.formatAvg(s.h / s.ab) : '---';
+            const marks = [p.speed >= 80 ? '俊足' : '', p.power >= 90 ? '長打' : '', p.contact >= 83 ? 'ミート' : ''].filter(m => m && m !== p.type).join('・');
+            return `<button class="lu-edit-row${this.editPick === i ? ' picked' : ''}" data-index="${i}">
+                <span class="lu-edit-slot">${i + 1}</span>
+                <span class="lu-edit-pos">${p.pos}</span>
+                <span class="lu-edit-name">${this.escape(p.name)}<small>${this.escape(p.type)}${marks ? '／' + marks : ''}</small></span>
+                <span class="lu-edit-avg">${avg}<small>${s ? `${s.hr}本 ${s.rbi}点` : ''}</small></span>
+            </button>`;
+        }).join('');
+        body.innerHTML = `<p class="lu-edit-hint">${hint}</p>${rows}`;
+        body.querySelectorAll('.lu-edit-row').forEach(btn => {
+            btn.addEventListener('click', () => this.tapLineup(Number(btn.dataset.index)));
+        });
     },
 
     // シーズン戦の画面を描く
