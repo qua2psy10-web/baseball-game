@@ -1261,30 +1261,43 @@ const Game = {
         return true;
     },
 
+    // 実況で呼ぶ、いまの打者（試合のときだけ）。h / hr / ab はこの打席の前までの成績
+    batterInfo() {
+        if (this.mode !== 'season') return null;
+        const b = this.currentBatter;
+        if (!b) return null;
+        const ph = this.battingSide === 'home' ? this.pinchHitter : this.cpuPinch;
+        return ph
+            ? { name: ph.name, slot: b.slot, pinch: true, h: 0, hr: 0, ab: 0 }
+            : { name: b.name, slot: b.slot, pinch: false, h: b.h, hr: b.hr, ab: b.ab };
+    },
+
     // ホームランの実況（あなたのチームは盛り上がり、相手チームは落ち着いた声）
     announceHomeRun({ runs = 1, distance = 0, count = 0, just = false }) {
         if (!this.settings.commentary) return;
         const season = this.mode === 'season';
         const swing = season ? this.scoreSwing(runs) : null;
+        const batter = this.batterInfo();
         if (this.battingSide !== 'home') {
-            Commentary.homeRun({ cpu: true, runs, swing });
+            Commentary.homeRun({ cpu: true, runs, swing, batter });
             return;
         }
         const walkOff = season && !this.isTop
             && this.inning >= this.settings.innings && this.score.home > this.score.away;
-        Commentary.homeRun({ runs, distance, count, walkOff, just, swing, inning: this.inning, extra: season && this.inning > this.settings.innings });
+        Commentary.homeRun({ runs, distance, count, walkOff, just, swing, inning: this.inning, extra: season && this.inning > this.settings.innings, batter });
     },
 
     // ヒットの実況。type: single/double/triple、runs: 入った点、direction: 打球方向（度）
     announceHit(type, runs = 0, direction = null) {
         if (!this.settings.commentary) return;
+        const batter = this.batterInfo();
         if (this.battingSide !== 'home') {
-            Commentary.hit({ type, runs, cpu: true });
+            Commentary.hit({ type, runs, cpu: true, batter });
             return;
         }
         const walkOff = this.mode === 'season' && !this.isTop
             && this.inning >= this.settings.innings && this.score.home > this.score.away;
-        Commentary.hit({ type, runs, direction, walkOff: walkOff && runs > 0 });
+        Commentary.hit({ type, runs, direction, walkOff: walkOff && runs > 0, batter });
     },
 
     // 三振の実況。kind: swing（空振り）/ look（見逃し）/ bunt（スリーバント失敗）/ auto（おまかせ守備）
@@ -1297,7 +1310,8 @@ const Game = {
             ours: this.battingSide !== 'home', // あなたの投手が奪った三振
             kmh: pitch ? pitch.kmh : 0,
             pitchName: pitch && pitch.type ? this.getPitchName(pitch.type) : '',
-            threeOuts: this.outs + 1 >= 3
+            threeOuts: this.outs + 1 >= 3,
+            batter: this.batterInfo()
         });
     },
 
