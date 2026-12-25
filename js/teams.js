@@ -262,3 +262,48 @@ function buildDefenseBench(team) {
         d: t.d
     }));
 }
+
+// ===== 打順（スタメンの9人） =====
+// 打順ごとに役割をつける。チームの打撃力をもとに、得意・不得意を足し引きする
+const LINEUP_NAMES = ['佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '山本', '中村', '小林', '加藤', '吉田', '山田',
+    '佐々木', '山口', '松本', '井上', '木村', '林', '斎藤', '清水', '山崎', '森', '池田', '橋本', '阿部', '石川', '山下',
+    '中島', '石井', '小川', '前田', '岡田', '長谷川', '藤田', '後藤', '近藤', '遠藤', '青木', '福田', '太田', '西村', '藤井',
+    '金子', '藤原', '中山', '松田', '原田', '竹内', '上田', '武田', '今井', '内田', '菊地', '工藤'];
+
+const LINEUP_SLOTS = [
+    { pos: '中', posName: 'センター', type: '俊足', desc: '足が速く、出塁すると相手がいやがる', d: { contact: 6, power: -14, eye: 6 } },
+    { pos: '二', posName: 'セカンド', type: '巧打者', desc: 'バットコントロールがうまいつなぎ役', d: { contact: 8, power: -10, eye: 4 } },
+    { pos: '右', posName: 'ライト', type: '好打者', desc: 'ミートも長打力もある', d: { contact: 8, power: 6, eye: 4 } },
+    { pos: '一', posName: 'ファースト', type: '主砲', desc: 'チームの主砲。一発がある', d: { contact: 2, power: 12, eye: 0 } },
+    { pos: '指', posName: 'DH', type: '勝負強い', desc: '得点圏に走者がいると、ミートも長打力も上がる', d: { contact: 0, power: 8, eye: -2 }, clutch: 10 },
+    { pos: '三', posName: 'サード', type: '長距離砲', desc: '当たれば一発。空振りも多い', d: { contact: -8, power: 9, eye: -6 } },
+    { pos: '左', posName: 'レフト', type: '意外性', desc: '下位打線の伏兵', d: { contact: -2, power: 0, eye: -2 } },
+    { pos: '捕', posName: 'キャッチャー', type: '粘り強い', desc: '選球眼がよく、簡単には打ち取られない', d: { contact: -6, power: -8, eye: 4 } },
+    { pos: '遊', posName: 'ショート', type: '守備の要', desc: '守備の要。足も速い', d: { contact: -6, power: -12, eye: -2 } }
+];
+
+// avoid: 使わない名前（相手チームと名前が重ならないように）
+function buildLineup(team, avoid = []) {
+    const idx = Math.max(0, TEAMS.indexOf(team));
+    const base = team.stats.batting;
+    const clamp = (v) => Math.max(40, Math.min(99, v));
+    const names = [];
+    for (let k = 0; names.length < LINEUP_SLOTS.length && k < LINEUP_NAMES.length; k++) {
+        const n = LINEUP_NAMES[(idx * 9 + k) % LINEUP_NAMES.length];
+        if (!avoid.includes(n)) names.push(n);
+    }
+    return LINEUP_SLOTS.map((t, i) => ({
+        slot: i + 1,
+        name: names[i],
+        pos: t.pos,
+        posName: t.posName,
+        type: t.type,
+        desc: t.desc,
+        contact: clamp(base.contact + t.d.contact),
+        power: clamp(base.power + t.d.power),
+        eye: clamp(base.eye + t.d.eye),
+        clutch: t.clutch || 0,
+        // この試合の成績
+        pa: 0, ab: 0, h: 0, hr: 0, rbi: 0
+    }));
+}

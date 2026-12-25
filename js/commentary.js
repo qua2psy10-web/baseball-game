@@ -299,10 +299,37 @@ const Commentary = {
         this.say(lines, { excited: reason === 'battered', queue: true });
     },
 
+    // 打席に入る打者の紹介（落ち着いた声。前の実況のあとに続ける）
+    // opts: { ours, slot（打順）, name, posName（守備位置）, type（打者の特徴）, pa（この試合の打席数）, ab, h, hr, rbi,
+    //         scoring（得点圏に走者）, team（相手チームの名前） }
+    batterIntro({ ours = true, slot = 1, name = '', posName = '', type = '', pa = 0, ab = 0, h = 0, hr = 0, rbi = 0, scoring = false, team = '' } = {}) {
+        const lines = [];
+        if (pa === 0) {
+            // 第1打席は、打順・守備位置・名前をきちんと紹介する
+            lines.push(`${slot}番、${posName}、${name}。`);
+            const tag = {
+                1: ours ? '俊足のリードオフマンです。' : `${team}のリードオフマン、塁に出すと厄介です。`,
+                4: ours ? 'チームの主砲です。' : `${team}の4番、一発に気をつけたいバッターです。`
+            }[slot];
+            if (tag) lines.push(tag);
+        } else {
+            lines.push(`${slot}番、${name}。`);
+            if (hr > 0) lines.push(hr === 1 ? '今日はすでにホームランを打っています。' : `今日はホームランを${hr}本打っています。`);
+            else if (h >= 2) lines.push(ours ? `今日は${ab}打数${h}安打、当たっています！` : `今日は${ab}打数${h}安打、当たっているバッターです。`);
+            else if (h === 1) lines.push(`今日は${ab}打数1安打。`);
+            else if (ab >= 2) lines.push(ours ? `今日は${ab}打数ノーヒット。そろそろ一本ほしいところです。` : `今日は${ab}打数ノーヒットに抑えています。`);
+            else if (ab === 1) lines.push('前の打席は凡退でした。');
+            if (rbi >= 2 && hr === 0) lines.push(`ここまで${rbi}打点です。`);
+        }
+        if (scoring && (type === '勝負強い' || slot === 4)) lines.push(ours ? 'チャンスに強いバッターです！' : 'チャンスに強いバッター、ここは要注意です。');
+        this.say(lines, { excited: false, queue: true });
+    },
+
     // 代打の実況（あなたのチームの攻撃）
     // opts: { name, type（長距離砲/巧打者/勝負強い/代打の切り札）, scoring（得点圏に走者）, late（終盤）, close（2点差以内）, behind, last（控えを使い切った） }
-    pinchHitter({ name = '', type = '', scoring = false, late = false, close = false, behind = false, last = false } = {}) {
-        const lines = ['ここで代打です。', `バッター、${name}。`];
+    // replaced: 代わる打順の選手（例「3番、佐藤」）
+    pinchHitter({ name = '', type = '', scoring = false, late = false, close = false, behind = false, last = false, replaced = '' } = {}) {
+        const lines = ['ここで代打です。', replaced ? `${replaced}に代わりまして、バッター、${name}。` : `バッター、${name}。`];
         const typeLine = {
             '長距離砲': '当たれば一発のある長距離砲。思い切りのいいスイングに期待です。',
             '巧打者': 'ミートのうまい巧打者。しぶとくつないでいけるか。',
@@ -335,8 +362,8 @@ const Commentary = {
 
     // 相手チームの代打（あなたのチームの守り）
     // opts: { team, name, type, scoring（得点圏に走者）, late（最終回以降） }
-    cpuPinchHitter({ team = '', name = '', type = '', scoring = false, late = false } = {}) {
-        const lines = [`${team}、ここで代打を送ってきました。`, `バッター、${name}。`];
+    cpuPinchHitter({ team = '', name = '', type = '', scoring = false, late = false, replaced = '' } = {}) {
+        const lines = [`${team}、ここで代打を送ってきました。`, replaced ? `${replaced}に代わりまして、バッター、${name}。` : `バッター、${name}。`];
         const typeLine = {
             '長距離砲': '一発のある長距離砲です。甘い球は禁物です。',
             '巧打者': 'ミートのうまいバッター。しぶとく粘ってきそうです。',
