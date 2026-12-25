@@ -63,14 +63,19 @@ const Commentary = {
 
     // ヒットの実況
     // opts: { type: single/double/triple, runs, direction, cpu, walkOff }
-    hit({ type = 'single', runs = 0, direction = null, cpu = false, walkOff = false } = {}) {
+    // batter: { name, slot, pinch, h, hr, ab（この打席の前までの成績） }。試合のときだけ
+    hit({ type = 'single', runs = 0, direction = null, cpu = false, walkOff = false, batter = null } = {}) {
+        const name = batter ? batter.name : '';
+        const hToday = batter ? batter.h + 1 : 0; // このヒットで今日何本目か
         if (cpu) {
-            const lines = [{
+            const lines = [(name ? `${name}に、` : '') + {
                 single: 'ヒットを許しました。',
                 double: 'ツーベースを打たれました。',
                 triple: 'スリーベースを打たれました。'
             }[type]];
             if (runs > 0) lines.push(`${runs}点を失いました。`);
+            if (name && hToday >= 3) lines.push(`${name}には猛打賞を許しました。`);
+            else if (name && hToday === 2) lines.push(`${name}は今日2本目のヒットです。`);
             this.say(lines, { excited: false });
             return;
         }
@@ -90,23 +95,39 @@ const Commentary = {
                 ['大きい当たり！', `${side}の奥まで転がる！`, 'スリーベースヒット！']
             ])
         }[type] || ['ヒット！'];
+        if (name) lines[0] = `${name}、${lines[0]}`; // 「田中、打った！」
         if (walkOff) {
-            lines.push('サヨナラタイムリー！', '試合を決めました！');
+            lines.push('サヨナラタイムリー！', name ? `${name}が試合を決めました！` : '試合を決めました！');
         } else if (runs > 0) {
             lines.push(runs === 1 ? 'タイムリー！1点が入ります！' : `タイムリー！${runs}点が入ります！`);
+        }
+        if (name && !walkOff) {
+            if (hToday >= 3) lines.push(hToday === 3 ? `今日3本目のヒット！猛打賞です！` : `今日${hToday}本目のヒット！大当たりです！`);
+            else if (hToday === 2) lines.push('今日2本目のヒットです！');
+            else if (batter.pinch) lines.push('代打で結果を出しました！');
+            else if (batter.ab >= 2) lines.push('これが今日初ヒット！');
         }
         this.say(lines);
     },
 
     // 三振の実況
     // opts: { kind: swing/look/bunt/auto, ours（あなたの投手が奪った三振）, kmh, pitchName, threeOuts }
-    strikeout({ kind = 'swing', ours = false, kmh = 0, pitchName = '', threeOuts = false } = {}) {
+    // batter: { name, slot, pinch, h, hr, ab（この打席の前までの成績） }。試合のときだけ
+    strikeout({ kind = 'swing', ours = false, kmh = 0, pitchName = '', threeOuts = false, batter = null } = {}) {
+        const name = batter ? batter.name : '';
         if (ours) {
             const lines = [...{
                 swing: this.pickOne([['空振り三振！'], ['バットが空を切った！', '空振り三振！'], ['振らせた！', '空振り三振！']]),
                 look: this.pickOne([['見逃し三振！'], ['手が出ない！', '見逃し三振！'], ['ズバッと決まった！', '見逃し三振！']]),
                 auto: this.pickOne([['三振！'], ['三振に打ち取りました！']])
             }[kind] || ['三振！']];
+            // 「加藤を空振り三振！」
+            if (name) {
+                const k = lines.findIndex(l => l.includes('三振'));
+                lines[k] = `${name}を${lines[k]}`;
+                if (!batter.pinch && batter.slot === 4) lines.push('4番を封じました！');
+                else if (!batter.pinch && batter.h >= 2) lines.push('当たっているバッターを抑えました！');
+            }
             if (kmh && Math.random() < 0.6) {
                 lines.push(pitchName ? `最後は${kmh}キロの${pitchName}！` : `最後は${kmh}キロ！`);
             }
@@ -120,6 +141,10 @@ const Commentary = {
             bunt: 'スリーバント失敗、三振です。',
             auto: '三振です。'
         }[kind] || '三振です。'];
+        if (name) {
+            lines[0] = `${name}、${lines[0]}`; // 「田中、空振り三振。」
+            if (!batter.pinch && batter.ab >= 2 && batter.h === 0) lines.push(`今日は${batter.ab + 1}打数ノーヒットです。`);
+        }
         if (threeOuts) lines.push('スリーアウト、チェンジです。');
         this.say(lines, { excited: false });
     },
@@ -1064,10 +1089,13 @@ const Commentary = {
     // ホームランの実況
     // opts: { cpu, runs, distance, count, walkOff, just }
     // swing: 点が入って試合がどう動いたか（'tie' 同点 / 'ahead' 勝ち越し / 'flip' 逆転）
-    homeRun({ cpu = false, runs = 1, distance = 0, count = 0, walkOff = false, just = false, swing = null, inning = 9, extra = false } = {}) {
+    // batter: { name, slot（打順）, pinch（代打）, h, hr, ab（この打席の前までの成績） }。試合のときだけ
+    homeRun({ cpu = false, runs = 1, distance = 0, count = 0, walkOff = false, just = false, swing = null, inning = 9, extra = false, batter = null } = {}) {
+        const name = batter ? batter.name : '';
+        const hrToday = batter ? batter.hr + 1 : 0; // この一発で今日何本目か
         if (cpu && runs === 4) {
             // 相手の満塁ホームラン
-            const lines = ['あーっと、打たれました。', '満塁ホームランです。', '一挙4点を失いました。'];
+            const lines = ['あーっと、打たれました。', name ? `${name}に満塁ホームランです。` : '満塁ホームランです。', '一挙4点を失いました。'];
             if (swing === 'flip') lines.push('この一発で逆転を許しました。');
             else if (swing === 'ahead') lines.push('勝ち越しを許してしまいました。');
             else if (swing === 'tie') lines.push('同点に追いつかれました。');
@@ -1076,11 +1104,17 @@ const Commentary = {
             return;
         }
         if (cpu) {
-            this.say([this.pickOne([
+            const lines = [this.pickOne([
                 'あーっと、打たれました。ホームランです。',
                 '痛い一発を浴びました。',
                 'これは入ってしまいました。'
-            ])], { excited: false });
+            ])];
+            if (name) {
+                lines.push(hrToday >= 2 ? `${name}には今日${hrToday}本目のホームランを許しました。`
+                    : batter.pinch ? `代打の${name}に、一発を浴びました。`
+                    : batter.slot === 4 ? `4番の${name}に、手痛い一発です。` : `${batter.slot}番、${name}に一発を浴びました。`);
+            }
+            this.say(lines, { excited: false });
             return;
         }
         const opening = this.pickOne([
@@ -1090,10 +1124,11 @@ const Commentary = {
             ['完璧な当たり！', '文句なし！ホームラン！']
         ]);
         const lines = just ? ['ジャストミート！', ...opening.slice(1)] : [...opening];
+        if (name) lines[0] = `${name}、${lines[0]}`; // 「田中、打ったー！」
         if (walkOff && runs === 4) {
-            lines.push('サヨナラ満塁ホームラン！', `${extra ? `延長${inning}回、` : ''}最高の形で試合を決めました！`);
+            lines.push('サヨナラ満塁ホームラン！', `${extra ? `延長${inning}回、` : ''}${name ? `${name}が` : ''}最高の形で試合を決めました！`);
         } else if (walkOff) {
-            lines.push('サヨナラホームラン！', '試合を決めました！');
+            lines.push('サヨナラホームラン！', name ? `${name}が試合を決めました！` : '試合を決めました！');
         } else if (runs === 4) {
             lines.push('満塁ホームラン！グランドスラム！', 'ランナーが次々とホームイン、一挙4点！');
             if (swing === 'flip') lines.push('この一発で逆転です！');
@@ -1105,6 +1140,12 @@ const Commentary = {
         }
         if (distance) lines.push(`飛距離、${distance}メートル！`);
         if (count) lines.push(`これで${count}本目！`);
+        if (name && !walkOff) {
+            if (hrToday >= 2) lines.push(`${name}、今日${hrToday}本目のホームラン！`, hrToday === 2 ? '今日は止まりません！' : '手がつけられません！');
+            else if (batter.pinch) lines.push('代打で見事な一発！ベンチの起用に応えました！');
+            else if (batter.slot === 4) lines.push('4番の一振り！主砲の仕事です！');
+            else if (batter.ab >= 2 && batter.h === 0) lines.push('ここまでノーヒット、うっぷんを晴らす一発！');
+        }
         this.say(lines);
     }
 };
