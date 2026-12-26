@@ -1428,3 +1428,51 @@ input[type="text"] {
 #champion-banner.show .hr-banner-hint {
     animation: hrFadeUp 0.6s ease-out 3s both;
 }
+
+/* シーズン戦の試合数 */
+.league-length {
+    margin: 0 auto 12px;
+    max-width: 420px;
+    text-align: center;
+}
+
+.league-length.hidden {
+    display: none;
+}
+
+.league-length-label {
+    font-size: 14px;
+    color: #ccc;
+    margin-bottom: 6px;
+}
+
+.league-length-buttons {
+    display: flex;
+    gap: 8px;
+}
+
+.length-btn {
+    flex: 1;
+    display: block;
+    min-width: 0;
+    white-space: nowrap;
+    padding: 10px 4px;
+    font-size: 17px;
+    font-weight: bold;
+    color: white;
+    background: rgba(255, 255, 255, 0.1);
+    border: 2px solid transparent;
+    border-radius: 10px;
+}
+
+.length-btn small {
+    display: block;
+    font-size: 11px;
+    font-weight: normal;
+    color: #bbb;
+}
+
+.length-btn.selected {
+    background: rgba(255, 107, 0, 0.35);
+    border-color: #ff6b00;
+}

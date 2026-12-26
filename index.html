@@ -50,6 +50,15 @@
             <button class="btn btn-back" data-action="back">← 戻る</button>
             <h2 id="team-select-title">チームを選択</h2>
         </div>
+        <!-- シーズン戦の試合数（シーズン戦を始めるときだけ出す） -->
+        <div id="league-length" class="league-length hidden">
+            <div class="league-length-label">試合数</div>
+            <div class="league-length-buttons">
+                <button class="btn length-btn" data-rounds="1">5試合<small>各チーム1試合</small></button>
+                <button class="btn length-btn selected" data-rounds="2">10試合<small>各チーム2試合</small></button>
+                <button class="btn length-btn" data-rounds="4">20試合<small>各チーム4試合</small></button>
+            </div>
+        </div>
         <div class="team-grid" id="team-grid"></div>
         <button class="btn btn-primary btn-confirm" id="btn-confirm-team" disabled>
             このチームで決定
