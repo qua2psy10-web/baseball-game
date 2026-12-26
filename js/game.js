@@ -398,6 +398,11 @@ const Game = {
         if (this.settings.crowd && this.mode !== 'practice') AudioSystem.crowdStart();
 
         this.updateUI();
+        // シーズン戦は、試合前にいまの順位や優勝争いを伝える
+        if (this.mode === 'season' && this.leagueMode && League.active && this.settings.commentary) {
+            const sit = League.situation();
+            if (sit) Commentary.seasonGameStart({ ...sit, team: playerTeam.name });
+        }
         if (this.mode === 'season') {
             this.startHalfInning();
         } else {
@@ -563,7 +568,8 @@ const Game = {
             ours, slot: b.slot, name: b.name, posName: b.posName, type: b.type,
             pa: b.pa, ab: b.ab, h: b.h, hr: b.hr, rbi: b.rbi,
             scoring: !!(this.runners.second || this.runners.third),
-            team: ours ? '' : this.cpuTeam.name
+            team: ours ? '' : this.cpuTeam.name,
+            season: this.leagueMode && League.active ? League.playerSeason((ours ? this.playerTeam : this.cpuTeam).id, b.id) : null
         });
     },
 
@@ -1306,7 +1312,9 @@ const Game = {
         const ph = this.battingSide === 'home' ? this.pinchHitter : this.cpuPinch;
         return ph
             ? { name: ph.name, slot: b.slot, pinch: true, h: 0, hr: 0, ab: 0 }
-            : { name: b.name, slot: b.slot, pinch: false, h: b.h, hr: b.hr, ab: b.ab };
+            : { name: b.name, slot: b.slot, pinch: false, h: b.h, hr: b.hr, ab: b.ab,
+                // シーズン戦なら、この試合の前までのシーズン本塁打
+                seasonHr: this.leagueMode && League.active ? ((League.playerSeason((this.battingSide === 'home' ? this.playerTeam : this.cpuTeam).id, b.id) || {}).hr || 0) : null };
     },
 
     // ホームランの実況（あなたのチームは盛り上がり、相手チームは落ち着いた声）

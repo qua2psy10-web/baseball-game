@@ -156,6 +156,54 @@ const League = {
         return rows;
     },
 
+    // 次の試合の前の状況（試合前の実況に使う）
+    situation() {
+        if (!this.data || this.finished) return null;
+        const d = this.data;
+        const me = d.teamId;
+        const total = d.schedule.length;
+        const rem = total - d.played; // この試合を含めた残り試合（どのチームも同じ数）
+        const rows = this.standings();
+        const mine = rows.find(r => r.id === me);
+        const opp = this.nextOpponent();
+        const oppRow = rows.find(r => r.id === opp.id);
+        const pct = (w, l) => (w + l > 0 ? w / (w + l) : 0);
+        const rivals = rows.filter(r => r.id !== me);
+        // 残りを全部勝ったときの、ほかのチームの一番いい勝率／全部負けたときの一番悪い勝率
+        const rivalBest = Math.max(...rivals.map(r => pct(r.w + rem, r.l)));
+        const rivalWorst = Math.max(...rivals.map(r => pct(r.w, r.l + rem)));
+        // マジック：残り試合でいくつ勝てば（ほかが全部勝っても）1位が決まるか
+        let magic = null;
+        for (let k = 1; k <= rem; k++) {
+            if (pct(mine.w + k, mine.l + rem - k) > rivalBest) { magic = k; break; }
+        }
+        // 残りを全部勝っても1位に届かない／この試合に負けると届かなくなる
+        const eliminated = pct(mine.w + rem, mine.l) < rivalWorst;
+        const lastChance = !eliminated && pct(mine.w + rem - 1, mine.l + 1) < rivalWorst;
+        const second = rows.find(r => r.id !== mine.id && r.rank === 2) || rows[1];
+        return {
+            gameNo: d.played + 1, total, first: d.played === 0, last: rem === 1,
+            rank: mine.rank, w: mine.w, l: mine.l, d: mine.d,
+            gb: mine.gb, lead: mine.rank === 1 && second ? second.gb : 0,
+            oppName: opp.name, oppRank: oppRow ? oppRow.rank : 0,
+            topBattle: d.played > 0 && [mine.rank, oppRow && oppRow.rank].sort().join() === '1,2',
+            magic, eliminated, lastChance
+        };
+    },
+
+    // 選手のシーズン成績と、タイトル争いでトップか（打席の実況に使う）。id は選手の番号
+    playerSeason(teamId, id) {
+        if (!this.data) return null;
+        const s = this.data.batting[`${teamId}:${id}`];
+        if (!s || !s.ab) return null;
+        const lead = this.leaders() || {};
+        return {
+            ab: s.ab, h: s.h, hr: s.hr, rbi: s.rbi, avg: s.h / s.ab,
+            avgTop: lead.avg === s, hrTop: lead.hr === s && s.hr > 0, rbiTop: lead.rbi === s && s.rbi > 0,
+            mine: teamId === this.data.teamId
+        };
+    },
+
     rankOf(id) {
         const row = this.standings().find(r => r.id === id);
         return row ? row.rank : 0;

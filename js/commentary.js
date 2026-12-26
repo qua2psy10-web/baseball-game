@@ -336,7 +336,7 @@ const Commentary = {
     // 打席に入る打者の紹介（落ち着いた声。前の実況のあとに続ける）
     // opts: { ours, slot（打順）, name, posName（守備位置）, type（打者の特徴）, pa（この試合の打席数）, ab, h, hr, rbi,
     //         scoring（得点圏に走者）, team（相手チームの名前） }
-    batterIntro({ ours = true, slot = 1, name = '', posName = '', type = '', pa = 0, ab = 0, h = 0, hr = 0, rbi = 0, scoring = false, team = '' } = {}) {
+    batterIntro({ ours = true, slot = 1, name = '', posName = '', type = '', pa = 0, ab = 0, h = 0, hr = 0, rbi = 0, scoring = false, team = '', season = null } = {}) {
         const lines = [];
         if (pa === 0) {
             // 第1打席は、打順・守備位置・名前をきちんと紹介する
@@ -346,6 +346,8 @@ const Commentary = {
                 4: ours ? (type === '主砲' ? 'チームの主砲です。' : '今日は4番に座ります。') : `${team}の4番、一発に気をつけたいバッターです。`
             }[slot];
             if (tag) lines.push(tag);
+            const sl = this.seasonBatterLine(ours, season);
+            if (sl) lines.push(sl);
         } else {
             lines.push(`${slot}番、${name}。`);
             if (hr > 0) lines.push(hr === 1 ? '今日はすでにホームランを打っています。' : `今日はホームランを${hr}本打っています。`);
@@ -357,6 +359,49 @@ const Commentary = {
         }
         if (scoring && (type === '勝負強い' || slot === 4)) lines.push(ours ? 'チャンスに強いバッターです！' : 'チャンスに強いバッター、ここは要注意です。');
         this.say(lines, { excited: false, queue: true });
+    },
+
+    // シーズン戦の第1打席で、シーズン成績やタイトル争いを伝える
+    // season: League.playerSeason の結果（相手チームの選手は、あなたのチームとの試合の成績）
+    seasonBatterLine(ours, season) {
+        if (!season) return '';
+        const avg = season.avg.toFixed(3).replace(/^0/, '');
+        const tops = [season.hrTop ? '本塁打' : '', season.rbiTop ? '打点' : '', season.avgTop ? '打率' : ''].filter(Boolean);
+        if (ours) {
+            if (tops.length >= 2) return `${tops.join('・')}の${tops.length === 3 ? '三' : '二'}部門でリーグトップ。タイトル争いの中心です！`;
+            if (season.hrTop) return `本塁打王争いトップ、今シーズン${season.hr}本です。`;
+            if (season.avgTop) return `首位打者争いトップ、打率${avg}です。`;
+            if (season.rbiTop) return `打点王争いトップ、今シーズン${season.rbi}打点です。`;
+            if (season.ab >= 8 && season.avg >= 0.35) return `今シーズン打率${avg}、好調です。`;
+            if (season.ab >= 8 && season.avg < 0.2) return `今シーズンは打率${avg}と苦しんでいます。`;
+            if (season.hr >= 3) return `今シーズン${season.hr}本のホームランを打っています。`;
+            return '';
+        }
+        if (season.hrTop) return `本塁打王争いトップの${season.hr}本。一発に注意です。`;
+        if (season.ab >= 4 && season.avg >= 0.4) return `今シーズン、こちらとの対戦で打率${avg}。よく打たれている相手です。`;
+        if (season.ab >= 4 && season.h === 0) return 'ここまでこちらの投手陣がノーヒットに抑えています。';
+        return '';
+    },
+
+    // シーズン戦の試合前。sit: League.situation() の結果と team（あなたのチーム名）
+    seasonGameStart(sit) {
+        const lines = [];
+        if (sit.first) {
+            lines.push('いよいよシーズン開幕です！', `全${sit.total}試合の戦い、${sit.team}の開幕戦の相手は${sit.oppName}です。`);
+        } else {
+            lines.push(sit.last ? `いよいよ今シーズン最終戦、相手は${sit.oppName}です。` : `シーズン第${sit.gameNo}戦、相手は${sit.oppName}です。`);
+            const rec = `${sit.w}勝${sit.l}敗${sit.d ? sit.d + '分' : ''}`;
+            const gb = (g) => (g % 1 ? g.toFixed(1) : String(g)) + 'ゲーム差';
+            if (sit.rank === 1) lines.push(sit.lead > 0 ? `${sit.team}は${rec}で首位、2位とは${gb(sit.lead)}です。` : `${sit.team}は${rec}で、首位に並んでいます。`);
+            else lines.push(`${sit.team}は${rec}で${sit.rank}位、首位とは${gb(sit.gb)}です。`);
+            if (sit.topBattle) lines.push(this.pickOne(['首位攻防戦です！', '1位と2位の直接対決、首位攻防戦です！']));
+            else if (sit.oppRank === 1) lines.push('首位のチームを相手に、どこまで戦えるか。');
+        }
+        if (sit.magic === 1) lines.push('この試合に勝てば、優勝が決まります！');
+        else if (sit.magic) lines.push(`優勝へのマジックは${sit.magic}です。`);
+        else if (sit.lastChance) lines.push(sit.last ? '優勝の望みをつなぐには、勝つしかありません！' : '負ければ優勝の可能性がなくなる、大事な一戦です！');
+        else if (sit.eliminated && !sit.first) lines.push('優勝はなくなりましたが、一つでも上の順位を目指します。');
+        this.say(lines, { excited: sit.first || sit.magic === 1 || sit.topBattle || sit.lastChance });
     },
 
     // 俊足の打者の内野安打
@@ -1196,6 +1241,11 @@ const Commentary = {
             else if (batter.pinch) lines.push('代打で見事な一発！ベンチの起用に応えました！');
             else if (batter.slot === 4) lines.push('4番の一振り！主砲の仕事です！');
             else if (batter.ab >= 2 && batter.h === 0) lines.push('ここまでノーヒット、うっぷんを晴らす一発！');
+            // シーズン戦：今シーズン何本目か（この試合の分も足す）
+            if (batter.seasonHr !== null && batter.seasonHr !== undefined) {
+                const n = batter.seasonHr + batter.hr + 1;
+                if (n >= 2) lines.push(n % 10 === 0 ? `今シーズン${n}本目！ 大台に乗せました！` : `これで今シーズン${n}本目です！`);
+            }
         }
         this.say(lines);
     }
