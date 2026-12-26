@@ -902,6 +902,28 @@ const Commentary = {
     // サヨナラ勝ちで試合が終わったときの締めの実況（プレーの実況のあとに続ける）
     // opts: { team（あなたのチーム名）, home, away（最終スコア）, inning, extra（延長か） }
     // flip: 決めた一打がリードされた状態からの逆転, comeback: 試合中に一度でもリードされていた, deficit: 最大の点差
+    // シーズン優勝。titles: [{label, name, value}]（あなたのチームの選手が取った打撃タイトル）
+    championship({ team = '', record = '', won = true, draw = false, home = 0, away = 0, titles = [] } = {}) {
+        const lines = won
+            ? ['試合終了！', `${home}対${away}で最終戦を制し、${team}、リーグ優勝！`]
+            : draw
+                ? ['試合終了！', `最終戦は引き分けでしたが、${team}、リーグ優勝が決まりました！`]
+                : ['試合終了！', `最終戦は落としましたが、${team}、リーグ優勝が決まりました！`];
+        lines.push(`シーズン${record}、堂々の優勝です！`);
+        lines.push(this.pickOne(['ベンチから選手たちが飛び出してきました！', 'マウンドの周りに歓喜の輪ができています！', 'スタンドは総立ち、大歓声です！']));
+        lines.push(this.pickOne(['監督が宙に舞います！ 1回、2回、3回！', 'さあ胴上げです！ 監督の体が高く舞い上がります！']));
+        // 同じ選手が二つ以上取ったら「二冠」「三冠王」
+        const byName = {};
+        titles.forEach(t => { (byName[t.name] = byName[t.name] || []).push(t.label); });
+        Object.entries(byName).forEach(([name, labels]) => {
+            if (labels.length === 3) lines.push(`${name}は三冠王に輝きました！`);
+            else lines.push(`${name}は${labels.join('と')}${labels.length === 2 ? 'の二冠です！' : 'のタイトルを手にしました！'}`);
+        });
+        lines.push(this.pickOne(['長いシーズン、本当におめでとうございます！', '最高のシーズンになりました！', '笑顔と歓声に包まれた、優勝の瞬間でした！']));
+        this.say(lines, { excited: true });
+        return Math.round(lines.join('').length * 110 + lines.length * 300);
+    },
+
     walkOffWin({ team = '', home = 0, away = 0, inning = 9, extra = false, flip = false, comeback = false, deficit = 0, shutout = false, noHitter = false, perfect = false, retired = 27 } = {}) {
         const kind = flip ? '逆転サヨナラ勝ち' : 'サヨナラ勝ち';
         const lines = [
