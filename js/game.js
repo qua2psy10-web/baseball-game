@@ -1443,6 +1443,11 @@ const Game = {
         const banner = document.getElementById('hr-banner');
         if (banner) banner.classList.remove('show');
         if (banner) banner.classList.add('hidden');
+        const champ = document.getElementById('champion-banner');
+        if (champ) champ.classList.remove('show');
+        if (champ) champ.classList.add('hidden');
+        const container = document.getElementById('game-container');
+        if (container) container.classList.remove('champion');
     },
 
     // 余韻のあとに次へ進む（画面をタップすると早送り）
@@ -2444,10 +2449,71 @@ const Game = {
     endGame(walkOff, called = false) {
         this.clearTimers();
         this.state = 'over';
+        // シーズン戦なら結果を記録して、ほかの試合も進める
+        const league = this.leagueMode && this.mode === 'season' && League.active ? League.recordGame(this) : null;
+        // 最終戦で優勝が決まったら、結果の画面の前に優勝の演出を見せる
+        if (league && league.finished && league.rank === 1) {
+            this.celebrateChampion(() => this.showGameResult(walkOff, called, league, true));
+            return;
+        }
+        this.showGameResult(walkOff, called, league, false);
+    },
+
+    // シーズン優勝の演出（花火・胴上げ・実況・タイトル紹介）。タップで早送り
+    celebrateChampion(next) {
+        const me = League.team(League.data.teamId);
+        const r = League.data.records[League.data.teamId];
+        const record = `${r.w}勝${r.l}敗${r.d ? r.d + '分' : ''}`;
+        // あなたのチームの選手が取った打撃タイトル
+        const lead = League.leaders() || {};
+        const titles = [
+            ['首位打者', lead.avg, s => League.formatAvg(s.h / s.ab)],
+            ['本塁打王', lead.hr, s => `${s.hr}本`],
+            ['打点王', lead.rbi, s => `${s.rbi}打点`]
+        ].filter(([key, s]) => s && s.team === me.id && (key === '首位打者' || s[key === '本塁打王' ? 'hr' : 'rbi'] > 0))
+            .map(([label, s, val]) => ({ label, name: s.name, value: val(s) }));
+
+        const banner = document.getElementById('champion-banner');
+        if (banner) {
+            banner.querySelector('.champ-team').textContent = `${me.logo} ${me.name}`;
+            banner.querySelector('.champ-record').textContent = `シーズン ${record}`;
+            banner.querySelector('.champ-titles').innerHTML = titles
+                .map(t => `<div>${t.label}　${this.escapeHtml(t.name)}（${t.value}）</div>`).join('');
+            banner.classList.remove('hidden');
+            void banner.offsetWidth; // アニメーションをやり直す
+            banner.classList.add('show');
+            // 画面全体をおおうので、タップはここで受けて早送りする
+            banner.onpointerdown = () => this.skipAfterglow();
+        }
+        const container = document.getElementById('game-container');
+        if (container) container.classList.add('champion');
+        AudioSystem.crowdStop();
+        if (this.settings.crowd) AudioSystem.cheer(1);
+        // 大きな花火のあと、もう一度打ち上げる
+        const finale = GameEngine.launchGrandFinale();
+        this.later(() => GameEngine.launchFireworks(9), finale + 400);
+        let speech = 0;
+        if (this.settings.commentary) {
+            speech = Commentary.championship({
+                team: me.name, record,
+                won: this.score.home > this.score.away,
+                draw: this.score.home === this.score.away,
+                home: this.score.home, away: this.score.away,
+                titles
+            });
+        }
+        this.afterAfterglow(() => {
+            GameEngine.clearFireworks();
+            next();
+        }, Math.max(finale + 4500, speech + 1500, 11000));
+    },
+
+    // 試合結果の画面を出す（champion: 優勝の演出を見せたあと）
+    showGameResult(walkOff, called, league, champion) {
         GameEngine.stop();
         AudioSystem.crowdStop();
-        // 最後に勝敗に応じた歓声／ため息
-        if (this.settings.crowd) {
+        // 最後に勝敗に応じた歓声／ため息（優勝のときはもう歓声を上げた）
+        if (this.settings.crowd && !champion) {
             if (this.score.home > this.score.away) AudioSystem.cheer(walkOff ? 1 : 0.8);
             else if (this.score.home < this.score.away) AudioSystem.groan(0.6);
         }
@@ -2457,7 +2523,9 @@ const Game = {
         const shutout = won && this.score.away === 0;         // 相手を0点に抑えた勝ち
         const noHitter = shutout && this.hits.away === 0;    // ヒットも1本も許さなかった
         const perfect = noHitter && !this.awayReached;       // 走者を一人も出さなかった
-        if (won && this.settings.commentary) {
+        if (champion) {
+            // 優勝の実況はもう流した
+        } else if (won && this.settings.commentary) {
             const info = {
                 team: this.playerTeam.name,
                 home: this.score.home,
@@ -2501,8 +2569,6 @@ const Game = {
             resultScore.textContent = `${this.cpuTeam.nickname} ${this.score.away} - ${this.score.home} ${this.playerTeam.nickname}`;
         }
 
-        // シーズン戦なら結果を記録して、ほかの試合も進める
-        const league = this.leagueMode && this.mode === 'season' && League.active ? League.recordGame(this) : null;
         const retryBtn = document.querySelector('#screen-result [data-action="retry"]');
         const leagueBtn = document.querySelector('#screen-result [data-action="league-show"]');
         if (retryBtn) retryBtn.classList.toggle('hidden', !!league);
