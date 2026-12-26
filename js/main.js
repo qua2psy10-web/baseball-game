@@ -126,6 +126,22 @@ const ScreenManager = {
     showTeamSelect() {
         const title = document.getElementById('team-select-title');
         if (title) title.textContent = this.leagueSetup ? 'シーズン戦のチームを選択' : 'チームを選択';
+        // シーズン戦を始めるときは、試合数も選ぶ（最初は10試合）
+        const length = document.getElementById('league-length');
+        if (length) {
+            length.classList.toggle('hidden', !this.leagueSetup);
+            if (!length.dataset.ready) {
+                length.dataset.ready = '1';
+                length.querySelectorAll('.length-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        this.leagueRounds = Number(btn.dataset.rounds);
+                        length.querySelectorAll('.length-btn').forEach(b => b.classList.toggle('selected', b === btn));
+                    });
+                });
+            }
+            this.leagueRounds = League.ROUNDS;
+            length.querySelectorAll('.length-btn').forEach(b => b.classList.toggle('selected', Number(b.dataset.rounds) === League.ROUNDS));
+        }
         this.showScreen('screen-team-select');
     },
 
@@ -185,7 +201,7 @@ const ScreenManager = {
         // シーズン戦：日程を作って順位表へ
         if (this.leagueSetup) {
             this.leagueSetup = false;
-            League.start(this.selectedTeam);
+            League.start(this.selectedTeam, this.leagueRounds || League.ROUNDS);
             this.showLeague();
             return;
         }

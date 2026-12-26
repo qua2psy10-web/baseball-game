@@ -5,7 +5,8 @@
 const League = {
     STORAGE_KEY: 'baseball-league-v1',
     TEAM_COUNT: 6,
-    ROUNDS: 2, // 各チームと何試合ずつするか
+    ROUNDS: 2, // 各チームと何試合ずつするか（決めないときの数）
+    ROUND_CHOICES: [1, 2, 4], // 選べる数（5試合・10試合・20試合）
 
     data: null,
 
@@ -39,7 +40,9 @@ const League = {
     },
 
     // 新しいシーズンを始める（相手の5チームはランダム）
-    start(playerTeam) {
+    // rounds: 各チームと何試合ずつするか
+    start(playerTeam, rounds = this.ROUNDS) {
+        if (!this.ROUND_CHOICES.includes(rounds)) rounds = this.ROUNDS;
         const others = TEAMS.filter(t => t.id !== playerTeam.id).map(t => t.id);
         for (let i = others.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
@@ -48,7 +51,7 @@ const League = {
         const rivals = others.slice(0, this.TEAM_COUNT - 1);
         // 日程：相手を順番に回る。2巡目は順番を変える
         const schedule = [];
-        for (let r = 0; r < this.ROUNDS; r++) {
+        for (let r = 0; r < rounds; r++) {
             const order = r % 2 === 0 ? rivals.slice() : rivals.slice().reverse();
             schedule.push(...order);
         }
