@@ -112,6 +112,66 @@ const League = {
         });
     },
 
+    // 投手の通算成績に、この試合の成績を足す。stats: Game.pstats[side]、dec: Game.pitchingDecisions()
+    addPitching(team, side, stats, dec) {
+        if (!this.data.pitching) this.data.pitching = {};
+        Object.values(stats || {}).forEach(p => {
+            const key = `${team.id}:${p.id}`;
+            const s = this.data.pitching[key] || (this.data.pitching[key] = { team: team.id, id: p.id, name: p.name, role: p.role, g: 0, outs: 0, r: 0, h: 0, hr: 0, k: 0, bb: 0, w: 0, l: 0, sv: 0 });
+            s.name = p.name;
+            s.g++;
+            s.outs += p.outs; s.r += p.r; s.h += p.h; s.hr += p.hr; s.k += p.k; s.bb += p.bb;
+            if (dec && dec.win.side === side && dec.win.id === p.id) s.w++;
+            if (dec && dec.loss.side === side && dec.loss.id === p.id) s.l++;
+            if (dec && dec.save && dec.save.side === side && dec.save.id === p.id) s.sv++;
+        });
+    },
+
+    // 防御率（9イニングあたりの失点）。投球回が0なら null
+    era(s) {
+        return s && s.outs > 0 ? s.r * 27 / s.outs : null;
+    },
+
+    formatEra(s) {
+        const v = this.era(s);
+        return v === null ? '-.--' : v.toFixed(2);
+    },
+
+    // 投球回（例：5回2/3）
+    formatInnings(outs) {
+        const n = Math.floor(outs / 3), r = outs % 3;
+        return r ? `${n} ${r}/3` : String(n);
+    },
+
+    // 投手の通算成績。id は投手の番号
+    pitcherSeason(teamId, id) {
+        if (!this.data || !this.data.pitching) return null;
+        return this.data.pitching[`${teamId}:${id}`] || null;
+    },
+
+    // 投手タイトル（最多勝・最優秀防御率・最多奪三振）。防御率は投球回が試合数以上の投手から
+    pitchingLeaders() {
+        if (!this.data || !this.data.pitching) return null;
+        const all = Object.values(this.data.pitching);
+        if (!all.length) return null;
+        const games = (id) => (id === this.data.teamId ? this.data.played : this.data.log.filter(l => l.opp === id).length);
+        const pick = (list, key) => list.reduce((a, b) => (key(b) > key(a) ? b : a), list[0]);
+        const qualified = all.filter(s => games(s.team) > 0 && s.outs >= games(s.team) * 3);
+        const w = pick(all, s => s.w), k = pick(all, s => s.k);
+        return {
+            w: w.w > 0 ? w : null,
+            era: qualified.length ? pick(qualified, s => -this.era(s)) : null,
+            k: k.k > 0 ? k : null
+        };
+    },
+
+    // あなたのチームの投手の通算成績（先発・中継ぎ・抑えの順）
+    teamPitching() {
+        if (!this.data || !this.data.pitching) return [];
+        const me = this.data.teamId;
+        return Object.values(this.data.pitching).filter(s => s.team === me).sort((a, b) => a.id - b.id);
+    },
+
     // あなたの試合が終わったとき（Game.endGame から呼ぶ）。ほかの試合も進めて保存する
     // 戻り値: { won, lost, draw, otherGames: [{home, away, hr, ar}], rank, finished }
     recordGame(game) {
@@ -122,6 +182,11 @@ const League = {
         this.addResult(me, opp, hs, as);
         this.addBatting(game.playerTeam, game.lineup.home);
         this.addBatting(game.cpuTeam, game.lineup.away);
+        if (game.pstats) {
+            const dec = game.pitchingDecisions();
+            this.addPitching(game.playerTeam, 'home', game.pstats.home, dec);
+            this.addPitching(game.cpuTeam, 'away', game.pstats.away, dec);
+        }
         // 残りの4チームで2試合
         const rest = this.data.teams.filter(id => id !== me && id !== opp);
         const shift = this.data.played % rest.length;
@@ -285,6 +350,17 @@ const League = {
             <tr><th>打順</th><th>選手</th><th>打率</th><th>打数</th><th>安打</th><th>本塁打</th><th>打点</th></tr>${rows}</table>`;
     },
 
+    pitchingHtml() {
+        const list = this.teamPitching();
+        if (!list.length) return '';
+        const rows = list.map(s => `
+            <tr><td class="lg-name">${this.escape(s.name)}<small>${this.escape(s.role || '')}</small></td>
+            <td>${s.g}</td><td>${s.w}-${s.l}${s.sv ? `<small>${s.sv}S</small>` : ''}</td><td>${this.formatInnings(s.outs)}</td><td>${this.formatEra(s)}</td><td>${s.k}</td></tr>`).join('');
+        return `<div class="ranking-heading">チームの投手成績（通算）</div>
+            <table class="ranking-table lg-table lg-pitching">
+            <tr><th>投手</th><th>登板</th><th>勝-敗</th><th>投球回</th><th>防御率</th><th>奪三振</th></tr>${rows}</table>`;
+    },
+
     // 打撃タイトル争いのHTML
     leadersHtml() {
         const ld = this.leaders();
@@ -295,7 +371,14 @@ const League = {
             ld.hr && ld.hr.hr ? `<div class="lg-leader"><span>本塁打王</span><b>${who(ld.hr)}</b><span>${ld.hr.hr}本</span></div>` : '',
             ld.rbi && ld.rbi.rbi ? `<div class="lg-leader"><span>打点王</span><b>${who(ld.rbi)}</b><span>${ld.rbi.rbi}打点</span></div>` : ''
         ].join('');
-        return rows ? `<div class="ranking-heading">${this.finished ? '打撃タイトル' : 'タイトル争い'}</div><div class="lg-leaders">${rows}</div>` : '';
+        const pl = this.pitchingLeaders() || {};
+        const prows = [
+            pl.w ? `<div class="lg-leader"><span>最多勝</span><b>${who(pl.w)}</b><span>${pl.w.w}勝</span></div>` : '',
+            pl.era ? `<div class="lg-leader"><span>防御率</span><b>${who(pl.era)}</b><span>${this.formatEra(pl.era)}</span></div>` : '',
+            pl.k ? `<div class="lg-leader"><span>奪三振</span><b>${who(pl.k)}</b><span>${pl.k.k}個</span></div>` : ''
+        ].join('');
+        if (rows || prows) return `<div class="ranking-heading">${this.finished ? 'タイトル' : 'タイトル争い'}</div><div class="lg-leaders">${rows}${prows}</div>`;
+        return '';
     },
 
     // ===== 打順の組み替え =====
@@ -376,7 +459,7 @@ const League = {
             head = `<div class="lg-head">第${this.data.played + 1}戦（全${total}試合）<br>
                 <span class="lg-vs">${this.escape(opp.nickname)} ${opp.logo} vs ${me.logo} ${this.escape(me.nickname)}</span></div>`;
         }
-        body.innerHTML = head + this.standingsHtml() + this.leadersHtml() + this.battingHtml();
+        body.innerHTML = head + this.standingsHtml() + this.leadersHtml() + this.battingHtml() + this.pitchingHtml();
         if (next) next.classList.toggle('hidden', this.finished);
     }
 };

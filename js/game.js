@@ -5,7 +5,16 @@ const Game = {
     state: 'idle',
     inning: 1,
     isTop: true,
-    outs: 0,
+    _outs: 0,
+    // アウトが増えたら、守っている側のいまの投手のアウト（投球回）に数える
+    get outs() { return this._outs; },
+    set outs(v) {
+        if (v > this._outs && this.pstats) {
+            const st = this.pitcherStat(this.isTop ? 'home' : 'away');
+            if (st) st.outs += v - this._outs;
+        }
+        this._outs = v;
+    },
     balls: 0,
     strikes: 0,
     score: { away: 0, home: 0 },
@@ -383,6 +392,12 @@ const Game = {
         this.cpuUsed = [0];
         this.cpuPitchCount = 0;
         this.cpuRunsAllowed = 0; // いまの相手投手が取られた点
+        // 投手ごとのこの試合の成績（home: あなたのチーム / away: 相手）と、勝ち・負けの投手
+        this.pstats = { home: {}, away: {} };
+        this.pitcherStat('home');
+        this.pitcherStat('away');
+        this.leadSide = null;
+        this.decision = null;
         this.renderPitchButtons();
         this.closePitcherPanel();
 
@@ -541,6 +556,15 @@ const Game = {
         const hit = this.hits[side] > this.paStart.hits[side];
         const runs = Math.max(0, this.score[side] - this.paStart.score[side]);
         const msg = message || '';
+        // 投げている投手の成績（代打でも数える）
+        const ps = this.pitcherStat(side === 'home' ? 'away' : 'home');
+        if (ps) {
+            ps.bf++;
+            if (hit) ps.h++;
+            if (hit && (!message || /ホームラン/.test(msg))) ps.hr++;
+            if (/三振|振り逃げ/.test(msg)) ps.k++;
+            if (!hit && /フォアボール|デッドボール|死球|敬遠/.test(msg)) ps.bb++;
+        }
         // 四死球・敬遠・犠打・犠飛は打数に数えない。エラーの間の得点は打点にしない
         const noAb = !hit && /フォアボール|デッドボール|死球|敬遠|犠牲|送りバント|スクイズ成功|打撃妨害/.test(msg);
         if (!pinch) {
@@ -553,6 +577,46 @@ const Game = {
         }
         this.order[side] = (this.order[side] + 1) % 9;
         this.paStart = null;
+    },
+
+    // 守っている側（home: あなた / away: 相手）のいまの投手
+    pitcherOf(side) {
+        return side === 'home' ? this.pitcher : this.cpuPitcher;
+    },
+
+    // その側のいまの投手の、この試合の成績（なければ作る。登板した投手はここに入る）
+    pitcherStat(side) {
+        if (!this.pstats) return null;
+        const p = this.pitcherOf(side);
+        if (!p) return null;
+        const t = this.pstats[side];
+        return t[p.id] || (t[p.id] = { id: p.id, name: p.name, role: p.role, outs: 0, r: 0, h: 0, hr: 0, k: 0, bb: 0, bf: 0 });
+    },
+
+    // 試合の勝ち・負け・セーブの投手（引き分けは null）
+    // 勝ち：最後にリードを奪ったときに投げていた投手 / 負け：そのとき点を取られた投手
+    // セーブ：勝ったチームの最後の投手が勝ち投手でなく、3点差以内で逃げ切ったとき
+    pitchingDecisions() {
+        if (!this.decision || this.score.home === this.score.away) return null;
+        const winSide = this.score.home > this.score.away ? 'home' : 'away';
+        const d = this.decision;
+        if (d.win.side !== winSide) return null;
+        const closer = this.pitcherOf(winSide);
+        const save = closer && closer.id !== d.win.id && Math.abs(this.score.home - this.score.away) <= 3
+            ? { side: winSide, id: closer.id } : null;
+        return { win: d.win, loss: d.loss, save };
+    },
+
+    // 試合結果の画面に出す「勝 ○○　敗 ○○　S ○○」
+    pitchingDecisionHtml() {
+        if (this.mode !== 'season' || !this.pstats) return '';
+        const dec = this.pitchingDecisions();
+        if (!dec) return '';
+        const name = (x) => this.escapeHtml((this.pstats[x.side][x.id] || {}).name || '');
+        const team = (x) => this.escapeHtml((x.side === 'home' ? this.playerTeam : this.cpuTeam).nickname);
+        const parts = [`勝 ${name(dec.win)}（${team(dec.win)}）`, `敗 ${name(dec.loss)}（${team(dec.loss)}）`];
+        if (dec.save) parts.push(`S ${name(dec.save)}（${team(dec.save)}）`);
+        return `<div class="pitching-decision">${parts.join('　')}</div>`;
     },
 
     // 打席に入る打者を紹介する（打席の最初の1球の前に1回だけ）
@@ -1013,8 +1077,18 @@ const Game = {
         if (side === 'home' && this.score.home < this.score.away) this.behindThisPlay = true;
         if (side === 'home') this.cpuRunsAllowed = (this.cpuRunsAllowed || 0) + runs;
         else this.runsAllowed = (this.runsAllowed || 0) + runs;
+        // 点を取られたのは、守っている側のいまの投手
+        const st = this.pitcherStat(side === 'home' ? 'away' : 'home');
+        if (st) st.r += runs;
         this.score[side] += runs;
         this.maxDeficit = Math.max(this.maxDeficit || 0, this.score.away - this.score.home);
+        // リードが入れ替わったら、勝ち投手・負け投手の候補を決め直す
+        const lead = this.score.home > this.score.away ? 'home' : this.score.away > this.score.home ? 'away' : null;
+        if (lead && lead !== this.leadSide && this.pstats) {
+            const other = lead === 'home' ? 'away' : 'home';
+            this.decision = { win: { side: lead, id: this.pitcherOf(lead).id }, loss: { side: other, id: this.pitcherOf(other).id } };
+        }
+        this.leadSide = lead;
         AudioSystem.score();
     },
 
@@ -2480,6 +2554,11 @@ const Game = {
             ['打点王', lead.rbi, s => `${s.rbi}打点`]
         ].filter(([key, s]) => s && s.team === me.id && (key === '首位打者' || s[key === '本塁打王' ? 'hr' : 'rbi'] > 0))
             .map(([label, s, val]) => ({ label, name: s.name, value: val(s) }));
+        // 投手のタイトル
+        const pl = League.pitchingLeaders() || {};
+        [['最多勝', pl.w, s => `${s.w}勝`], ['最優秀防御率', pl.era, s => League.formatEra(s)], ['最多奪三振', pl.k, s => `${s.k}個`]]
+            .filter(([, s]) => s && s.team === me.id)
+            .forEach(([label, s, val]) => titles.push({ label, name: s.name, value: val(s) }));
 
         const banner = document.getElementById('champion-banner');
         if (banner) {
@@ -2589,6 +2668,7 @@ const Game = {
                     <span>${this.playerTeam.nickname} 安打: ${this.hits.home}</span>
                     <span>${this.cpuTeam.nickname} 安打: ${this.hits.away}</span>
                 </div>
+                ${this.pitchingDecisionHtml()}
                 ${this.lineupResultHtml(won)}
             `;
         }
@@ -2684,6 +2764,9 @@ const Game = {
             card.className = 'pitcher-card' + (current ? ' current' : '') + (used ? ' used' : '');
             card.disabled = current || used;
             const tag = current ? `登板中（${this.pitchCount}球）` : used ? '降板' : p.role;
+            // シーズン戦なら、その投手のシーズン成績
+            const ss = this.leagueMode && League.active ? League.pitcherSeason(this.playerTeam.id, p.id) : null;
+            const season = ss ? `<div class="pc-season">今シーズン ${ss.g}試合 ${ss.w}勝${ss.l}敗${ss.sv ? ss.sv + 'S' : ''}　防御率 ${League.formatEra(ss)}　${ss.k}奪三振</div>` : '';
             card.innerHTML = `
                 <div class="pc-head"><span class="pc-name">${p.name}</span><span class="pc-type">${p.type}</span><span class="pc-tag">${tag}</span></div>
                 <div class="pc-stats">
@@ -2693,7 +2776,7 @@ const Game = {
                     <span>スタミナ <b>${this.staminaGrade(p.endurance)}</b></span>
                 </div>
                 <div class="pc-pitches">${p.pitches.map(t => this.getPitchName(t) + (t === p.best ? '★' : '')).join('・')}</div>
-                <div class="pc-desc">${p.desc}</div>`;
+                <div class="pc-desc">${p.desc}</div>${season}`;
             if (!card.disabled) card.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.changePitcher(p);
@@ -2716,6 +2799,7 @@ const Game = {
         const tired = this.fatigue > 0;
         this.closePitcherPanel();
         this.pitcher = next;
+        this.pitcherStat('home'); // 登板した投手を成績に入れる
         if (!this.usedPitchers.includes(next.id)) this.usedPitchers.push(next.id);
         this.pitchCount = 0;
         this.runsAllowed = 0;
@@ -2863,6 +2947,7 @@ const Game = {
 
         const count = this.pitchCount, runs = this.runsAllowed, tired = this.fatigue > 0;
         this.pitcher = pick;
+        this.pitcherStat('home'); // 登板した投手を成績に入れる
         this.usedPitchers.push(pick.id);
         this.pitchCount = 0;
         this.runsAllowed = 0;
@@ -3148,6 +3233,7 @@ const Game = {
 
         const count = this.cpuPitchCount, runs = this.cpuRunsAllowed;
         this.cpuPitcher = pick;
+        this.pitcherStat('away'); // 登板した投手を成績に入れる
         this.cpuUsed.push(pick.id);
         this.cpuPitchCount = 0;
         this.cpuRunsAllowed = 0;
