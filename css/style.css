@@ -1476,3 +1476,22 @@ input[type="text"] {
     background: rgba(255, 107, 0, 0.35);
     border-color: #ff6b00;
 }
+
+/* 投手の成績 */
+.pc-season {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #ffd27a;
+}
+
+.pitching-decision {
+    margin: 8px 0;
+    font-size: 14px;
+    color: #ffd27a;
+}
+
+.lg-pitching small {
+    display: block;
+    font-size: 10px;
+    color: #aaa;
+}
