@@ -107,6 +107,7 @@ const League = {
             s.name = b.name;
             s.id = b.id;
             s.slot = b.slot;
+            s.pos = b.posName;
             if (b.pa > 0) s.g++;
             s.ab += b.ab; s.h += b.h; s.hr += b.hr; s.rbi += b.rbi;
         });
@@ -163,6 +164,53 @@ const League = {
             era: qualified.length ? pick(qualified, s => -this.era(s)) : null,
             k: k.k > 0 ? k : null
         };
+    },
+
+    // MVP（シーズンが終わったら）。あなたのチームが優勝したら「リーグMVP」、そうでなければ「チームMVP」
+    // 戻り値: { label, kind: 'bat'|'pit', s（成績）, team, titles: ['本塁打王', …], line（成績の1行） }
+    mvp() {
+        if (!this.data || !this.finished) return null;
+        const me = this.data.teamId;
+        const champ = this.standings()[0].id;
+        // 1年を通した記録が残るのはあなたのチームだけなので、あなたのチームから選ぶ
+        const teamId = me;
+        const label = champ === me ? 'リーグMVP' : 'チームMVP';
+        const bl = this.leaders() || {}, pl = this.pitchingLeaders() || {};
+        const titlesOf = (s) => [
+            bl.avg === s ? '首位打者' : '', bl.hr === s ? '本塁打王' : '', bl.rbi === s ? '打点王' : '',
+            pl.w === s ? '最多勝' : '', pl.era === s ? '最優秀防御率' : '', pl.k === s ? '最多奪三振' : ''
+        ].filter(Boolean);
+        const games = Math.max(1, this.data.played);
+        // 活躍の点数：打者は安打・本塁打・打点と打率、投手は勝ち・セーブ・投球回・奪三振（失点は引く）。タイトル1つで大きく足す
+        const bat = Object.values(this.data.batting).filter(s => s.team === teamId).map(s => ({
+            kind: 'bat', s, titles: titlesOf(s),
+            score: s.h * 1 + s.hr * 4 + s.rbi * 2 + (s.ab >= games * 2 ? (s.h / s.ab - 0.25) * 40 : 0)
+        }));
+        const pit = Object.values(this.data.pitching || {}).filter(s => s.team === teamId).map(s => ({
+            kind: 'pit', s, titles: titlesOf(s),
+            score: s.w * 6 + s.sv * 4 + s.outs / 3 * 1.2 + s.k * 0.5 - s.r * 1.5
+        }));
+        const all = bat.concat(pit).map(c => ({ ...c, score: c.score + c.titles.length * 12 }));
+        if (!all.length) return null;
+        const best = all.reduce((a, b) => (b.score > a.score ? b : a));
+        const s = best.s;
+        const line = best.kind === 'bat'
+            ? `打率${this.formatAvg(s.ab ? s.h / s.ab : null)}　${s.hr}本塁打　${s.rbi}打点`
+            : `${s.w}勝${s.l}敗${s.sv ? s.sv + 'セーブ' : ''}　防御率${this.formatEra(s)}　${s.k}奪三振`;
+        return { label, kind: best.kind, s, team: this.team(teamId), titles: best.titles, line };
+    },
+
+    // MVPのカードのHTML
+    mvpHtml() {
+        const m = this.mvp();
+        if (!m) return '';
+        const role = m.kind === 'bat' ? (m.s.pos || '') : (m.s.role || '投手');
+        return `<div class="lg-mvp">
+            <div class="lg-mvp-label">🏅 ${m.label}</div>
+            <div class="lg-mvp-name">${this.escape(m.s.name)}<small>${this.escape(m.team.nickname)}・${this.escape(role)}</small></div>
+            <div class="lg-mvp-line">${m.line}</div>
+            ${m.titles.length ? `<div class="lg-mvp-titles">${m.titles.join('・')}</div>` : ''}
+        </div>`;
     },
 
     // あなたのチームの投手の通算成績（先発・中継ぎ・抑えの順）
@@ -459,7 +507,7 @@ const League = {
             head = `<div class="lg-head">第${this.data.played + 1}戦（全${total}試合）<br>
                 <span class="lg-vs">${this.escape(opp.nickname)} ${opp.logo} vs ${me.logo} ${this.escape(me.nickname)}</span></div>`;
         }
-        body.innerHTML = head + this.standingsHtml() + this.leadersHtml() + this.battingHtml() + this.pitchingHtml();
+        body.innerHTML = head + (this.finished ? this.mvpHtml() : '') + this.standingsHtml() + this.leadersHtml() + this.battingHtml() + this.pitchingHtml();
         if (next) next.classList.toggle('hidden', this.finished);
     }
 };

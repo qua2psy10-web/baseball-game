@@ -2632,6 +2632,11 @@ const Game = {
         } else if (called && this.settings.commentary) {
             Commentary.calledGame({ won: false, home: this.score.home, away: this.score.away, inning: this.inning, topOnly: this.isTop });
         }
+        // シーズンが終わったら、MVPを発表する（試合の実況のあとに続ける）
+        if (league && league.finished && this.settings.commentary) {
+            const m = League.mvp();
+            if (m) Commentary.mvp({ label: m.label, name: m.s.name, team: m.team.name, kind: m.kind, titles: m.titles, line: m.line, champion: m.label === 'リーグMVP' });
+        }
 
         const resultTitle = document.getElementById('result-title');
         const resultScore = document.getElementById('result-score');
@@ -2688,7 +2693,7 @@ const Game = {
             <div class="lg-result-head">${head}</div>
             <div>シーズン ${r.w}勝${r.l}敗${r.d ? r.d + '分' : ''}（${League.data.played}/${League.data.schedule.length}試合）</div>
             ${others ? `<div class="lg-others">ほかの試合 ${others}</div>` : ''}
-        </div>`;
+        </div>${res.finished ? League.mvpHtml() : ''}`;
     },
 
     // 試合結果の画面に出す、あなたのチームの打撃成績（勝ったときはヒーローも）

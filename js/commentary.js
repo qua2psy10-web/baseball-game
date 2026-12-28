@@ -947,6 +947,20 @@ const Commentary = {
     // サヨナラ勝ちで試合が終わったときの締めの実況（プレーの実況のあとに続ける）
     // opts: { team（あなたのチーム名）, home, away（最終スコア）, inning, extra（延長か） }
     // flip: 決めた一打がリードされた状態からの逆転, comeback: 試合中に一度でもリードされていた, deficit: 最大の点差
+    // シーズンが終わったときのMVPの発表。line: 成績の1行、titles: 取ったタイトル
+    mvp({ label = 'リーグMVP', name = '', team = '', kind = 'bat', titles = [], line = '', champion = false } = {}) {
+        const lines = [champion ? 'そして、今シーズンのリーグMVPが決まりました！' : `${team}の、今シーズンのチームMVPを発表します。`];
+        lines.push(titles.length >= 3 ? `${titles.join('、')}の${titles.length === 3 ? '三' : '四'}冠に輝いた、${name}です！`
+            : titles.length === 2 ? `${titles.join('と')}の二冠に輝いた、${name}です！`
+            : titles.length === 1 ? `${titles[0]}を獲得した、${name}です！`
+            : kind === 'pit' ? `マウンドでチームを支えた、${name}です！` : `打線を引っ張った、${name}です！`);
+        lines.push(`成績は、${line.replace(/　/g, '、')}。`);
+        lines.push(this.pickOne(champion
+            ? ['優勝の立役者です！', '文句なしの選出です！']
+            : ['来シーズンもこの活躍に期待です！', 'チームを最後まで引っ張りました！']));
+        this.say(lines, { excited: champion, queue: true });
+    },
+
     // シーズン優勝。titles: [{label, name, value}]（あなたのチームの選手が取った打撃タイトル）
     championship({ team = '', record = '', won = true, draw = false, home = 0, away = 0, titles = [] } = {}) {
         const lines = won
@@ -961,7 +975,9 @@ const Commentary = {
         const byName = {};
         titles.forEach(t => { (byName[t.name] = byName[t.name] || []).push(t.label); });
         Object.entries(byName).forEach(([name, labels]) => {
-            if (labels.length === 3) lines.push(`${name}は三冠王に輝きました！`);
+            const batting = labels.every(l => ['首位打者', '本塁打王', '打点王'].includes(l));
+            if (labels.length === 3 && batting) lines.push(`${name}は三冠王に輝きました！`);
+            else if (labels.length >= 3) lines.push(`${name}は${labels.join('、')}の${labels.length === 3 ? '三' : '四'}冠です！`);
             else lines.push(`${name}は${labels.join('と')}${labels.length === 2 ? 'の二冠です！' : 'のタイトルを手にしました！'}`);
         });
         lines.push(this.pickOne(['長いシーズン、本当におめでとうございます！', '最高のシーズンになりました！', '笑顔と歓声に包まれた、優勝の瞬間でした！']));
