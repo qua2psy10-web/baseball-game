@@ -1495,3 +1495,46 @@ input[type="text"] {
     font-size: 10px;
     color: #aaa;
 }
+
+/* MVP */
+.lg-mvp {
+    margin: 10px auto;
+    padding: 12px;
+    max-width: 420px;
+    text-align: center;
+    border: 2px solid #ffd54f;
+    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(255, 213, 79, 0.18), rgba(255, 213, 79, 0.05));
+}
+
+.lg-mvp-label {
+    font-size: 15px;
+    font-weight: bold;
+    color: #ffd54f;
+}
+
+.lg-mvp-name {
+    margin-top: 4px;
+    font-size: 26px;
+    font-weight: 900;
+    color: #fff;
+}
+
+.lg-mvp-name small {
+    margin-left: 8px;
+    font-size: 13px;
+    font-weight: normal;
+    color: #ccc;
+}
+
+.lg-mvp-line {
+    margin-top: 4px;
+    font-size: 14px;
+    color: #fff;
+}
+
+.lg-mvp-titles {
+    margin-top: 4px;
+    font-size: 13px;
+    color: #ffd27a;
+}
