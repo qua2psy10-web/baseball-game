@@ -82,8 +82,18 @@ const ScreenManager = {
             case 'lineup-cancel':
                 this.showLeague();
                 break;
+            case 'history':
+                // 戻る先（タイトルか順位表）を覚えておく
+                this.historyFrom = this.currentScreen;
+                document.getElementById('history-body').innerHTML = League.historyHtml();
+                this.showScreen('screen-history');
+                break;
+            case 'history-back':
+                if (this.historyFrom === 'screen-league' && League.active) this.showLeague();
+                else this.showScreen('screen-title');
+                break;
             case 'league-new':
-                if (League.active && !League.finished && !window.confirm('いまのシーズンの記録は消えます。新しいシーズンを始めますか？')) break;
+                if (League.active && !League.finished && !window.confirm('いまのシーズンは途中なので、記録に残りません。新しいシーズンを始めますか？')) break;
                 League.reset();
                 this.leagueSetup = true;
                 this.showTeamSelect();
