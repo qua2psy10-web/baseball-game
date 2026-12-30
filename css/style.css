@@ -1538,3 +1538,87 @@ input[type="text"] {
     font-size: 13px;
     color: #ffd27a;
 }
+
+/* これまでの記録 */
+#screen-history {
+    background: linear-gradient(180deg, #1a1a2e 0%, #2a2a4e 100%);
+    padding: 20px;
+    overflow-y: auto;
+}
+
+.hs-empty {
+    text-align: center;
+    color: #ccc;
+    margin-top: 30px;
+    line-height: 1.7;
+}
+
+.hs-summary {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin: 10px 0 16px;
+    text-align: center;
+}
+
+.hs-summary div {
+    padding: 8px 2px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+}
+
+.hs-summary span {
+    display: block;
+    font-size: 11px;
+    color: #bbb;
+}
+
+.hs-summary b {
+    font-size: 16px;
+    color: #fff;
+}
+
+.hs-item {
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    background: rgba(255, 255, 255, 0.07);
+    border-radius: 12px;
+    border: 2px solid transparent;
+}
+
+.hs-item.hs-win {
+    border-color: #ffd54f;
+    background: linear-gradient(180deg, rgba(255, 213, 79, 0.16), rgba(255, 213, 79, 0.04));
+}
+
+.hs-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #bbb;
+}
+
+.hs-main {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 4px 0;
+    font-size: 16px;
+    color: #fff;
+}
+
+.hs-rank {
+    font-weight: 900;
+    color: #ffd54f;
+}
+
+.hs-rec {
+    margin-left: auto;
+    font-weight: bold;
+}
+
+.hs-line {
+    font-size: 12px;
+    color: #ddd;
+    line-height: 1.6;
+}

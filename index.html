@@ -36,6 +36,10 @@
                     <span class="btn-icon">📊</span>
                     <span class="btn-text">ランキング</span>
                 </button>
+                <button class="btn btn-secondary" data-action="history">
+                    <span class="btn-icon">📜</span>
+                    <span class="btn-text">シーズンの記録</span>
+                </button>
                 <button class="btn btn-secondary" data-action="settings">
                     <span class="btn-icon">⚙️</span>
                     <span class="btn-text">設定</span>
@@ -228,9 +232,19 @@
             <button class="btn btn-secondary" data-action="lineup-edit">打順を組む</button>
         </div>
         <div class="league-buttons">
+            <button class="btn btn-secondary" data-action="history">これまでの記録</button>
             <button class="btn btn-secondary" data-action="league-new">新しいシーズン</button>
         </div>
         <p class="ranking-note">記録はこの端末に保存されます</p>
+    </div>
+
+    <!-- これまでのシーズンの記録 -->
+    <div id="screen-history" class="screen">
+        <div class="screen-header">
+            <button class="btn btn-back" data-action="history-back">← 戻る</button>
+            <h2>これまでの記録</h2>
+        </div>
+        <div id="history-body"></div>
     </div>
 
     <!-- 打順の組み替え（シーズン戦） -->

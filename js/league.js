@@ -4,6 +4,7 @@
 // 順位表と選手の通算成績はこの端末（localStorage）に保存する
 const League = {
     STORAGE_KEY: 'baseball-league-v1',
+    HISTORY_KEY: 'baseball-league-history-v1', // 終わったシーズンの記録（新しいシーズンを始めても消さない）
     TEAM_COUNT: 6,
     ROUNDS: 2, // 各チームと何試合ずつするか（決めないときの数）
     ROUND_CHOICES: [1, 2, 4], // 選べる数（5試合・10試合・20試合）
@@ -21,6 +22,11 @@ const League = {
         if (this.data && !(this.data.teams || []).every(id => TEAMS.some(t => t.id === id))) this.data = null;
         // 打順がない（前の版の）データは、決まった順にする
         if (this.data && !isValidOrder(this.data.order)) this.data.order = this.defaultOrder();
+        // 記録を残す前の版で終わったシーズンも、記録に残す
+        if (this.data && this.finished && !this.data.archived) {
+            this.archive();
+            this.save();
+        }
         return this.data;
     },
 
@@ -251,6 +257,7 @@ const League = {
         }
         this.data.log.push({ opp, hs, as });
         this.data.played++;
+        if (this.finished) this.archive();
         this.save();
         return { won: hs > as, lost: hs < as, draw: hs === as, otherGames, rank: this.rankOf(me), finished: this.finished };
     },
@@ -364,6 +371,79 @@ const League = {
     reset() {
         this.data = null;
         this.save();
+    },
+
+    // ===== これまでの記録 =====
+    loadHistory() {
+        try {
+            const list = JSON.parse(localStorage.getItem(this.HISTORY_KEY) || '[]');
+            return Array.isArray(list) ? list : [];
+        } catch (e) {
+            return [];
+        }
+    },
+
+    saveHistory(list) {
+        try { localStorage.setItem(this.HISTORY_KEY, JSON.stringify(list)); } catch (e) { /* 保存できなくても遊べる */ }
+    },
+
+    // 終わったシーズンを記録に残す（1シーズンに1回だけ）
+    archive() {
+        if (!this.data || !this.finished || this.data.archived) return;
+        const me = this.data.teamId;
+        const r = this.data.records[me];
+        const rows = this.standings();
+        const m = this.mvp();
+        const bl = this.leaders() || {}, pl = this.pitchingLeaders() || {};
+        // あなたのチームの選手が取ったタイトル
+        const titles = [
+            ['首位打者', bl.avg, s => this.formatAvg(s.h / s.ab)], ['本塁打王', bl.hr, s => `${s.hr}本`], ['打点王', bl.rbi, s => `${s.rbi}打点`],
+            ['最多勝', pl.w, s => `${s.w}勝`], ['最優秀防御率', pl.era, s => this.formatEra(s)], ['最多奪三振', pl.k, s => `${s.k}個`]
+        ].filter(([label, s]) => s && s.team === me && (label !== '本塁打王' || s.hr > 0) && (label !== '打点王' || s.rbi > 0))
+            .map(([label, s, val]) => ({ label, name: s.name, value: val(s) }));
+        const list = this.loadHistory();
+        const d = new Date();
+        list.push({
+            no: list.length + 1,
+            date: `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`,
+            teamId: me,
+            games: this.data.schedule.length,
+            rank: this.rankOf(me),
+            w: r.w, l: r.l, d: r.d,
+            champion: rows[0].id,
+            mvp: m ? { label: m.label, name: m.s.name, line: m.line } : null,
+            titles
+        });
+        this.saveHistory(list);
+        this.data.archived = true;
+    },
+
+    // これまでの記録のHTML（新しいシーズンが上）
+    historyHtml() {
+        const list = this.loadHistory();
+        if (!list.length) return '<p class="hs-empty">まだ記録はありません。シーズン戦を最後まで戦うと、ここに残ります。</p>';
+        const wins = list.filter(h => h.rank === 1).length;
+        const tw = list.reduce((n, h) => n + h.w, 0), tl = list.reduce((n, h) => n + h.l, 0), td = list.reduce((n, h) => n + h.d, 0);
+        const best = Math.min(...list.map(h => h.rank));
+        const summary = `<div class="hs-summary">
+            <div><span>シーズン</span><b>${list.length}</b></div>
+            <div><span>優勝</span><b>${wins}回</b></div>
+            <div><span>通算</span><b>${tw}勝${tl}敗${td ? td + '分' : ''}</b></div>
+            <div><span>最高順位</span><b>${best}位</b></div>
+        </div>`;
+        const items = list.slice().reverse().map(h => {
+            const t = this.team(h.teamId) || { logo: '', name: h.teamId };
+            const champ = this.team(h.champion);
+            const head = h.rank === 1 ? '🏆 優勝' : `${h.rank}位`;
+            return `<div class="hs-item${h.rank === 1 ? ' hs-win' : ''}">
+                <div class="hs-top"><span class="hs-no">第${h.no}シーズン</span><span class="hs-date">${this.escape(h.date)}・全${h.games}試合</span></div>
+                <div class="hs-main"><span class="hs-rank">${head}</span><span>${t.logo} ${this.escape(t.name)}</span><span class="hs-rec">${h.w}勝${h.l}敗${h.d ? h.d + '分' : ''}</span></div>
+                ${h.rank !== 1 && champ ? `<div class="hs-line">優勝：${champ.logo} ${this.escape(champ.name)}</div>` : ''}
+                ${h.mvp ? `<div class="hs-line">🏅 ${this.escape(h.mvp.label)}：${this.escape(h.mvp.name)}（${this.escape(h.mvp.line)}）</div>` : ''}
+                ${h.titles.length ? `<div class="hs-line">タイトル：${h.titles.map(x => `${x.label} ${this.escape(x.name)}（${this.escape(x.value)}）`).join('、')}</div>` : ''}
+            </div>`;
+        }).join('');
+        return summary + items;
     },
 
     // ===== 画面 =====
